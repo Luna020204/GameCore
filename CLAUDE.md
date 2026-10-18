@@ -43,6 +43,7 @@ The `run/` folder is gitignored. Accept the EULA there on the first run.
 
 - Never commit directly to `main`. Branch from an up-to-date `main` using one of these prefixes: `feat/…`, `fix/…`, `chore/…`, `refactor/…`.
 - Keep each PR small and focused. Before opening it, make sure `./gradlew build` passes.
+- CI (`.github/workflows/ci.yml`) runs `./gradlew clean build` on Java 25 for every PR to `main`. It must pass before merging.
 - The other person reviews and merges. Use squash merge to keep `main` linear.
 - Before starting work, pull `main` and rebase or merge it into your branch.
 - Write commit messages in the imperative mood with a short summary line (for example, "Add lobby countdown").
