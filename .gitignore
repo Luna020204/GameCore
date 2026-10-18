@@ -1,21 +1,43 @@
-# MacOS DS_Store files
+# OS files
 .DS_Store
+Thumbs.db
+desktop.ini
 
-# Gradle cache folder
-.gradle
+# Gradle
+/.gradle/
+/build/
+/.kotlin/
+# Keep the wrapper jar even if a global ignore excludes *.jar
+!/gradle/wrapper/gradle-wrapper.jar
 
-# Gradle build folder
-build
-
-# IntelliJ
-out/
-.idea
+# IntelliJ (project is reimported from Gradle, so nothing in .idea is shared)
+/.idea/
 *.iml
-# mpeltonen/sbt-idea plugin
+*.ipr
+*.iws
+/out/
 .idea_modules/
 
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
-hs_err_pid*
+# Other editors
+/.vscode/
+/bin/
+/.settings/
+.classpath
+.project
 
-# Common working directory
-run
+# run-paper test server (./gradlew runServer)
+/run/
+
+# Logs and JVM crash dumps
+*.log
+hs_err_pid*
+replay_pid*
+
+# Personal Claude Code / MCP config (shared settings go in .claude/settings.json and CLAUDE.md)
+/.claude/settings.local.json
+/CLAUDE.local.md
+/.mcp.json
+
+# Local secrets
+.env
+*.env.local

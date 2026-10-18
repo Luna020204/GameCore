@@ -9,7 +9,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.+")
+    // Pinned so both of us compile against the same API build. Bump deliberately in its own PR.
+    compileOnly("io.papermc.paper:paper-api:26.3.build.205-stable")
 }
 
 java {
