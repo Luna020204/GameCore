@@ -1,0 +1,6 @@
+name: GameCore
+version: '${version}'
+
+main: com.ourserver.gamecore.GameCore
+api-version: '26.3'
+load: POSTWORLD
