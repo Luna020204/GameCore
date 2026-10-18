@@ -1,11 +1,18 @@
-#
-# https://help.github.com/articles/dealing-with-line-endings/
-#
-# Linux start script should use lf
+# Normalize line endings in the repo to LF, regardless of each person's core.autocrlf
+* text=auto eol=lf
+
+# Unix start script must use LF
 /gradlew        text eol=lf
 
-# These are Windows script files and should use crlf
+# Windows scripts must use CRLF
 *.bat           text eol=crlf
+*.cmd           text eol=crlf
 
-# Binary files should be left untouched
+# Binary files
 *.jar           binary
+*.png           binary
+*.jpg           binary
+*.ogg           binary
+*.zip           binary
+*.nbt           binary
+*.schem         binary
