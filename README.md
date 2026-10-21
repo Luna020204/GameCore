@@ -78,7 +78,11 @@ Gradle을 실행하려면 `JAVA_HOME`이 JDK 17 이상을 가리켜야 합니다
 
 ## CI
 
-`main`으로 향하는 모든 Pull Request에서 GitHub Actions(`.github/workflows/ci.yml`)가 Java 25로 `./gradlew clean build`를 실행합니다. CI가 통과해야 병합할 수 있습니다.
+`main`으로 향하는 모든 Pull Request에서 GitHub Actions(`.github/workflows/ci.yml`)가 Java 25로 `./gradlew clean build`를 실행합니다. 테스트도 이 빌드에서 함께 실행됩니다.
+
+**팀 규칙:** CI가 통과한 PR만 병합합니다. 저장소 설정으로 강제되지는 않으므로(비공개 저장소의 무료 플랜에서는 브랜치 보호를 쓸 수 없음) 병합하는 사람이 직접 확인합니다.
+
+CI가 실패하면 실행 화면 하단의 **Artifacts**에서 `test-report`를 내려받을 수 있습니다. 압축을 풀고 HTML 리포트의 `index.html`을 열면 어떤 테스트가 왜 실패했는지 볼 수 있습니다. 예상 경로는 `reports/tests/test/index.html`입니다(`upload-artifact` 문서 기준이며, 실제 실패한 실행으로는 아직 확인하지 않았습니다). 이 파일은 7일간 보관되며, 컴파일 오류처럼 테스트 전에 실패한 경우에는 올라가지 않습니다.
 
 ## 협업 규칙
 
