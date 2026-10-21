@@ -17,6 +17,10 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // Paper 26.3 ships this SQLite driver on the server classpath, so the plugin jar does not bundle it.
+    // Tests run without a server and need their own copy. Keep the version in step with the server's.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
 }
 
 java {

@@ -4,3 +4,15 @@ debug:
   # Development only. Enables the /gamecore item give|inspect admin test commands
   # and registers the test_custom_item definition. Keep false on production servers.
   item-test-commands: false
+
+database:
+  # SQLite database file, relative to plugins/GameCore/. It must stay inside that folder:
+  # absolute paths and ".." are rejected.
+  file: gamecore.db
+
+  # Seconds allowed for opening the database and applying migrations, together (1-300).
+  # If startup takes longer, GameCore disables itself instead of running without its data.
+  startup-timeout-seconds: 30
+
+  # Seconds allowed on shutdown to finish queued database work and close the file (1-60).
+  shutdown-timeout-seconds: 10
