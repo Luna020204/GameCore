@@ -1,0 +1,6 @@
+# GameCore configuration. Restart the server after changing this file.
+
+debug:
+  # Development only. Enables the /gamecore item give|inspect admin test commands
+  # and registers the test_custom_item definition. Keep false on production servers.
+  item-test-commands: false
