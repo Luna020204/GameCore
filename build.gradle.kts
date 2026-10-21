@@ -11,6 +11,12 @@ repositories {
 dependencies {
     // Pinned so both of us compile against the same API build. Bump deliberately in its own PR.
     compileOnly("io.papermc.paper:paper-api:26.3.build.205-stable")
+
+    // paper-api is compileOnly, so tests need it on their own classpath.
+    testImplementation("io.papermc.paper:paper-api:26.3.build.205-stable")
+    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 java {
@@ -18,6 +24,10 @@ java {
 }
 
 tasks {
+    test {
+        useJUnitPlatform()
+    }
+
     runServer {
         // Configure the Minecraft version for our task.
         // This is the only required configuration besides applying the plugin.

@@ -40,4 +40,13 @@ replay_pid*
 
 # Local secrets
 .env
+.env.*
+!.env.example
 *.env.local
+/secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
