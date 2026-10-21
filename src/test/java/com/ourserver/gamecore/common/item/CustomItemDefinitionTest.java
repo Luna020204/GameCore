@@ -1,5 +1,6 @@
 package com.ourserver.gamecore.common.item;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -88,5 +89,27 @@ class CustomItemDefinitionTest {
     @Test
     void isValidIdAcceptsSingleLetter() {
         assertTrue(CustomItemDefinition.isValidId("a"));
+    }
+
+    @Test
+    void threeArgumentConstructorHasNoAppearance() {
+        CustomItemDefinition definition =
+                new CustomItemDefinition("condensed_iron", Material.IRON_BLOCK, 1);
+
+        assertEquals(CustomItemAppearance.NONE, definition.appearance());
+    }
+
+    @Test
+    void keepsGivenAppearance() {
+        CustomItemAppearance appearance = CustomItemAppearance.of(Component.text("Condensed Iron"));
+
+        assertEquals(appearance,
+                new CustomItemDefinition("condensed_iron", Material.IRON_BLOCK, 1, appearance).appearance());
+    }
+
+    @Test
+    void rejectsNullAppearance() {
+        assertThrows(NullPointerException.class,
+                () -> new CustomItemDefinition("condensed_iron", Material.IRON_BLOCK, 1, null));
     }
 }

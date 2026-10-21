@@ -4,3 +4,8 @@ version: '${version}'
 main: com.ourserver.gamecore.GameCore
 api-version: '26.3'
 load: POSTWORLD
+
+permissions:
+  gamecore.admin:
+    description: GameCore admin commands, including the development-only item test commands
+    default: op

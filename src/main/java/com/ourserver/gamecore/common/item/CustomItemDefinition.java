@@ -12,6 +12,10 @@ import java.util.regex.Pattern;
  * written to an item's PDC when the item is created, and an item whose stored
  * version is lower than this one was created under an older definition.
  *
+ * <p>{@code id}, {@code baseMaterial} and {@code version} identify the item.
+ * {@code appearance} is only applied when the item is created and is never
+ * used for identification.
+ *
  * <p>Whether {@code baseMaterial} is a usable item is checked by
  * {@link CustomItemRegistry} at registration, because that check needs the
  * server's registries. This record stays usable in plain unit tests.
@@ -19,7 +23,8 @@ import java.util.regex.Pattern;
 public record CustomItemDefinition(
         String id,
         Material baseMaterial,
-        int version
+        int version,
+        CustomItemAppearance appearance
 ) {
     // Lowercase letter first, at most 64 characters. A subset of the
     // characters NamespacedKey allows, so new NamespacedKey(plugin, id) always works.
@@ -28,6 +33,7 @@ public record CustomItemDefinition(
     public CustomItemDefinition {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(baseMaterial, "baseMaterial");
+        Objects.requireNonNull(appearance, "appearance");
 
         if (!isValidId(id)) {
             throw new IllegalArgumentException(
@@ -46,6 +52,11 @@ public record CustomItemDefinition(
                     "Legacy base material for item " + id + ": " + baseMaterial
             );
         }
+    }
+
+    /** A definition with the vanilla name and no lore. */
+    public CustomItemDefinition(String id, Material baseMaterial, int version) {
+        this(id, baseMaterial, version, CustomItemAppearance.NONE);
     }
 
     public static boolean isValidId(String id) {
