@@ -6,11 +6,13 @@ public final class GameCore extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        // Plugin startup logic
+        // Feature modules register their listeners, commands and tasks here.
+        getLogger().info("GameCore " + getPluginMeta().getVersion() + " enabled");
     }
 
     @Override
     public void onDisable() {
-        // Plugin shutdown logic
+        getServer().getScheduler().cancelTasks(this);
+        getLogger().info("GameCore disabled");
     }
 }
