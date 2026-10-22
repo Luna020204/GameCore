@@ -123,8 +123,18 @@ public final class DatabaseManager implements AutoCloseable {
     /**
      * Queues work to run on the database thread.
      *
+     * <p>The work receives a guarded connection (see {@link ConnectionGuard}): it can prepare and
+     * run statements, but cannot control transactions, close the connection, use plain
+     * {@code Statement}s or keep the connection after it returns. Writes of more than one
+     * statement belong in {@link #inTransaction(SqlWork)}.
+     *
      * <p>The future fails with {@link DatabaseException} if the work throws {@link SQLException},
-     * and with {@link IllegalStateException} if the database is not open, closed or FAILED.
+     * and with {@link IllegalStateException} if the database is not open, closed or FAILED, or if
+     * the work tried something the guard refuses.
+     *
+     * <p>After the work, the connection is checked for a transaction left open. If one is found
+     * it is rolled back and the future fails, even if the work itself returned normally. If the
+     * connection cannot be confirmed clean, the manager becomes FAILED.
      *
      * <p>Callbacks attached with non-async methods such as {@code thenAccept} may run on the
      * database thread. Use the {@code ...Async} variants, or the server scheduler, to continue
@@ -135,17 +145,121 @@ public final class DatabaseManager implements AutoCloseable {
      */
     public <T> CompletableFuture<T> submit(SqlWork<T> work) {
         Objects.requireNonNull(work, "work");
+        return submitInternal(connection -> runGuarded(connection, work));
+    }
+
+    /**
+     * Runs work with the real connection, for code in this package that controls transactions
+     * itself, such as {@link MigrationRunner}. The same after-work check as {@link #submit}
+     * applies. Anything that runs code from outside this package must hand it a guarded
+     * connection through {@link #runGuarded}.
+     */
+    <T> CompletableFuture<T> submitInternal(SqlWork<T> work) {
+        Objects.requireNonNull(work, "work");
         return enqueue(() -> {
             Connection current = connection;
             if (current == null) {
                 throw new IllegalStateException("Database is not open");
             }
             try {
-                return work.run(current);
+                return runAndCheckState(current, work);
             } catch (SQLException e) {
                 throw new DatabaseException("Database operation failed", e);
             }
         });
+    }
+
+    /** Runs work with a guarded view of {@code connection} that stops working once the work returns. */
+    static <T> T runGuarded(Connection connection, SqlWork<T> work) throws SQLException {
+        try (ConnectionGuard guard = new ConnectionGuard(connection)) {
+            return work.run(guard.connection());
+        }
+    }
+
+    private <T> T runAndCheckState(Connection current, SqlWork<T> work) throws SQLException {
+        T result;
+        try {
+            result = work.run(current);
+        } catch (SQLException | RuntimeException failure) {
+            checkStateAfterWork(current, failure);
+            throw failure;
+        }
+        checkStateAfterWork(current, null);
+        return result;
+    }
+
+    /**
+     * Makes sure the work left no transaction open. A leftover transaction is rolled back and
+     * reported: as the failure of successful work, or as a suppressed exception on the work's
+     * own failure. If the connection cannot be confirmed clean, the manager fails closed.
+     */
+    private void checkStateAfterWork(Connection current, Throwable failure) {
+        if (fatalError.get() != null || (failure != null && findError(failure) != null)) {
+            return; // the fatal-error path already handles this connection
+        }
+        String leftover;
+        try {
+            leftover = describeOpenTransaction(current);
+            if (leftover == null) {
+                return;
+            }
+            rollBackLeftover(current);
+            String stillOpen = describeOpenTransaction(current);
+            if (stillOpen != null) {
+                throw new SQLException("still " + stillOpen + " after rolling back");
+            }
+        } catch (SQLException | RuntimeException e) {
+            DatabaseException uncertain = new DatabaseException(
+                    "Could not confirm the database connection is back in a clean state after database work", e);
+            if (!closed.get()) {
+                failClosed(uncertain);
+            }
+            if (failure != null) {
+                failure.addSuppressed(uncertain);
+                return;
+            }
+            throw uncertain;
+        }
+        IllegalStateException leak = new IllegalStateException("Database work left " + leftover
+                + "; it was rolled back. Do not control transactions inside database work.");
+        logger.warning(leak.getMessage());
+        if (failure != null) {
+            failure.addSuppressed(leak);
+            return;
+        }
+        throw leak;
+    }
+
+    // Null if the connection is in auto-commit mode with no transaction open, otherwise what is open.
+    private static String describeOpenTransaction(Connection connection) throws SQLException {
+        if (!connection.getAutoCommit()) {
+            return "auto-commit turned off, with a transaction open";
+        }
+        // The driver cannot see a transaction begun with SQL, so ask SQLite: BEGIN fails inside one.
+        try (PreparedStatement begin = connection.prepareStatement("BEGIN")) {
+            begin.execute();
+        } catch (SQLException e) {
+            if (String.valueOf(e.getMessage()).contains("within a transaction")) {
+                return "a transaction open that was started with SQL";
+            }
+            throw e;
+        }
+        try (PreparedStatement rollback = connection.prepareStatement("ROLLBACK")) {
+            rollback.execute();
+        }
+        return null;
+    }
+
+    private static void rollBackLeftover(Connection connection) throws SQLException {
+        if (!connection.getAutoCommit()) {
+            connection.rollback();
+            // Only now: with the work rolled back, turning auto-commit on commits nothing.
+            connection.setAutoCommit(true);
+        } else {
+            try (PreparedStatement rollback = connection.prepareStatement("ROLLBACK")) {
+                rollback.execute();
+            }
+        }
     }
 
     /**
@@ -167,7 +281,8 @@ public final class DatabaseManager implements AutoCloseable {
      */
     public <T> CompletableFuture<T> inTransaction(SqlWork<T> work) {
         Objects.requireNonNull(work, "work");
-        return submit(connection -> runInTransaction(connection, work));
+        // The transaction is controlled on the real connection; the work only sees the guarded one.
+        return submitInternal(connection -> runInTransaction(connection, real -> runGuarded(real, work)));
     }
 
     // Package-private so tests can drive it with a connection whose rollback fails.
@@ -330,14 +445,16 @@ public final class DatabaseManager implements AutoCloseable {
         closer.start();
     }
 
-    // Runs on the database thread, right after work there threw an Error.
-    private void failAfterFatalError(Throwable fatal) {
+    // Runs on the database thread, after work there threw an Error or left the connection in a
+    // state that could not be confirmed clean. Either way the connection is not trusted again.
+    private void failClosed(Throwable fatal) {
         if (!fatalError.compareAndSet(null, fatal)) {
             return;
         }
-        logger.log(Level.SEVERE, "GameCore database is now FAILED after a fatal error on the database thread."
-                + " Queued and new database work is refused and the connection is being closed; SQLite rolls back"
-                + " any unfinished transaction. Restart the server to recover.", fatal);
+        logger.log(Level.SEVERE, "GameCore database is now FAILED: a fatal error on the database thread, or a"
+                + " connection whose state could not be confirmed. Queued and new database work is refused and the"
+                + " connection is being closed; SQLite rolls back any unfinished transaction. Restart the server"
+                + " to recover.", fatal);
         failPending(executor.shutdownNow(), "Database FAILED before this work could run", fatal);
         // shutdownNow() interrupted this thread too; clear that before closing the connection.
         Thread.interrupted();
@@ -499,14 +616,14 @@ public final class DatabaseManager implements AutoCloseable {
             } catch (Error error) {
                 // Not swallowed: the manager fails closed, the caller is told, and the Error is
                 // rethrown so it also ends this thread. The stopped executor starts no new one.
-                failAfterFatalError(error);
+                failClosed(error);
                 future.completeExceptionally(error);
                 throw error;
             } catch (Throwable failure) {
                 Error hidden = findError(failure);
                 if (hidden != null) {
                     // For example an Error from a rollback, kept as suppressed on the original failure.
-                    failAfterFatalError(hidden);
+                    failClosed(hidden);
                 }
                 future.completeExceptionally(failure);
                 return;

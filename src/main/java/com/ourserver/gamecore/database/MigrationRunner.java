@@ -79,7 +79,9 @@ public final class MigrationRunner {
         } catch (MigrationException e) {
             return CompletableFuture.failedFuture(e);
         }
-        return database.submit(this::run);
+        // The runner controls transactions itself, so it gets the real connection. Each
+        // migration body only ever sees a guarded one (see apply()).
+        return database.submitInternal(this::run);
     }
 
     private void validateMigrationList() {
@@ -143,7 +145,8 @@ public final class MigrationRunner {
                     throw new MigrationException("Schema version changed to " + current
                             + " while migrating; expected " + (migration.version() - 1));
                 }
-                migration.apply().run(c);
+                // The body cannot commit, roll back or begin anything: it would split this transaction.
+                DatabaseManager.runGuarded(c, migration.apply());
                 try (PreparedStatement insert = c.prepareStatement(INSERT_VERSION)) {
                     insert.setInt(1, migration.version());
                     insert.setString(2, migration.description());

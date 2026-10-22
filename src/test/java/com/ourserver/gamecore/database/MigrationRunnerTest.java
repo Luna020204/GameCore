@@ -159,6 +159,116 @@ class MigrationRunnerTest {
         assertTrue(versionRows().isEmpty());
     }
 
+    // --- review finding M4c: a migration cannot split the runner's transaction ---
+
+    @Test
+    void commitStatementInOfStatementsIsRefusedWhenTheMigrationIsCreated() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Migration.ofStatements(1,
+                "Commits early then fails",
+                "CREATE TABLE early (id INTEGER)", "COMMIT", "CREATE TABLE late (id INTEGER)", "NOT VALID SQL"));
+
+        assertTrue(e.getMessage().contains("statement 2"), e.getMessage());
+    }
+
+    @Test
+    void commitStatementRunByAMigrationBodyIsRefusedAndNothingIsLeftBehind() throws Exception {
+        Migration commitsEarly = new Migration(1, "Commits early then fails", connection -> {
+            for (String sql : List.of("CREATE TABLE early (id INTEGER)", "COMMIT", "CREATE TABLE late (id INTEGER)")) {
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    statement.execute();
+                }
+            }
+            return null;
+        });
+
+        Throwable failure = failureOf(new MigrationRunner(List.of(commitsEarly), CLOCK, LOGGER).migrate(database));
+
+        assertInstanceOf(MigrationException.class, failure);
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals(List.of("schema_version"), userTables(), "the rollback really removed everything");
+        assertTrue(versionRows().isEmpty());
+    }
+
+    @Test
+    void migrationBodyCannotCommitThroughTheConnection() throws Exception {
+        Migration commits = new Migration(1, "Commits through JDBC", connection -> {
+            try (PreparedStatement statement = connection.prepareStatement("CREATE TABLE early (id INTEGER)")) {
+                statement.execute();
+            }
+            connection.commit();
+            return null;
+        });
+
+        Throwable failure = failureOf(new MigrationRunner(List.of(commits), CLOCK, LOGGER).migrate(database));
+
+        assertInstanceOf(MigrationException.class, failure);
+        assertEquals(List.of("schema_version"), userTables());
+        assertTrue(versionRows().isEmpty());
+        // The next start applies a corrected V1 normally.
+        assertEquals(new MigrationResult(0, 1, List.of(1)), migrate(V1));
+    }
+
+    // --- review finding M3: one statement per string ---
+
+    @Test
+    void m3TwoStatementsInOneStringAreRefusedWhenTheMigrationIsCreated() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Migration.ofStatements(1,
+                "Two tables in one string", "CREATE TABLE a (id INTEGER); CREATE TABLE b (id INTEGER)"));
+
+        assertTrue(e.getMessage().contains("statement 1"), e.getMessage());
+    }
+
+    @Test
+    void ofStatementsRefusesStateChangingPragmasAndAttach() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Migration.ofStatements(1, "Pragma", "PRAGMA foreign_keys = OFF"));
+        assertThrows(IllegalArgumentException.class,
+                () -> Migration.ofStatements(1, "Pragma", "PRAGMA journal_mode(DELETE)"));
+        assertThrows(IllegalArgumentException.class,
+                () -> Migration.ofStatements(1, "Attach", "ATTACH DATABASE 'other.db' AS other"));
+    }
+
+    @Test
+    void m3TwoStatementsPreparedByAMigrationBodyLeaveNoTableAndNoVersion() throws Exception {
+        Migration twoAtOnce = new Migration(1, "Two tables in one prepare", connection -> {
+            try (PreparedStatement statement = connection.prepareStatement("CREATE TABLE early (id INTEGER)")) {
+                statement.execute();
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "CREATE TABLE a (id INTEGER); CREATE TABLE b (id INTEGER)")) {
+                statement.execute();
+            }
+            return null;
+        });
+
+        Throwable failure = failureOf(new MigrationRunner(List.of(twoAtOnce), CLOCK, LOGGER).migrate(database));
+
+        assertInstanceOf(MigrationException.class, failure);
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals(List.of("schema_version"), userTables(), "the table created first was rolled back too");
+        assertTrue(versionRows().isEmpty());
+    }
+
+    @Test
+    void triggerMigrationIsAppliedAsOneStatement() throws Exception {
+        Migration withTrigger = Migration.ofStatements(1, "Audit trigger",
+                "CREATE TABLE items (id INTEGER PRIMARY KEY)",
+                "CREATE TABLE item_audit (item_id INTEGER, note TEXT)",
+                """
+                CREATE TRIGGER items_audit AFTER INSERT ON items
+                BEGIN
+                    INSERT INTO item_audit (item_id, note) VALUES (NEW.id, 'added; first');
+                    INSERT INTO item_audit (item_id, note) VALUES (NEW.id, CASE WHEN NEW.id > 0 THEN 'positive' END);
+                END;""");
+
+        migrate(withTrigger);
+        runSql("INSERT INTO items (id) VALUES (7)");
+
+        List<String> audit = await(database.submit(connection -> queryStrings(connection,
+                "SELECT item_id || ':' || note FROM item_audit ORDER BY rowid")));
+        assertEquals(List.of("7:added; first", "7:positive"), audit);
+    }
+
     // --- invalid migration lists (rejected before touching the database) ---
 
     @Test

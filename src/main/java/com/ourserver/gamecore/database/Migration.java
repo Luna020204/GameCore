@@ -30,11 +30,26 @@ public record Migration(int version, String description, SqlWork<Void> apply) {
     /**
      * A migration made of fixed SQL statements, run in order with {@link PreparedStatement}.
      * Write the statements as constants in code; never build them from input.
+     *
+     * <p>Each string must hold exactly one statement, and is checked here, when the migration is
+     * created, by the same rules that guard all database work (see {@link SqlGuard}): no second
+     * statement, no transaction control, no ATTACH/DETACH or VACUUM, no load_extension(), and
+     * only read-only PRAGMAs.
+     *
+     * @throws IllegalArgumentException if there are no statements or one of them is refused
      */
     public static Migration ofStatements(int version, String description, String... statements) {
         List<String> sql = List.of(statements);
         if (sql.isEmpty()) {
             throw new IllegalArgumentException("Migration V" + version + " has no statements");
+        }
+        for (int i = 0; i < sql.size(); i++) {
+            try {
+                SqlGuard.check(sql.get(i));
+            } catch (IllegalStateException e) {
+                throw new IllegalArgumentException("Migration V" + version + ", statement " + (i + 1) + ": "
+                        + e.getMessage(), e);
+            }
         }
         return new Migration(version, description, connection -> {
             for (String statementSql : sql) {
