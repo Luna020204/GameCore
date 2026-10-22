@@ -5,6 +5,7 @@ import com.ourserver.gamecore.common.item.CustomItemProvider;
 import com.ourserver.gamecore.common.item.CustomItemTestCommand;
 import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.common.item.TestCustomItems;
+import com.ourserver.gamecore.compression.CompressionItems;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ public final class GameCore extends JavaPlugin {
         // Every module that owns custom items adds its provider here, before the
         // registry is frozen. Order matters only for getAll().
         List<CustomItemProvider> itemProviders = new ArrayList<>();
+        itemProviders.add(CompressionItems::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }

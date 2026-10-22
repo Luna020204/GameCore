@@ -43,13 +43,16 @@ public final class CustomItemFactory {
         }
 
         CustomItemAppearance appearance = definition.appearance();
-        if (appearance.name() != null || !appearance.lore().isEmpty()) {
+        if (!appearance.isVanilla()) {
             item.editMeta(meta -> {
                 if (appearance.name() != null) {
                     meta.itemName(appearance.name());
                 }
                 if (!appearance.lore().isEmpty()) {
                     meta.lore(appearance.lore());
+                }
+                if (appearance.enchantGlint()) {
+                    meta.setEnchantmentGlintOverride(true);
                 }
             });
         }
