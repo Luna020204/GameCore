@@ -66,10 +66,19 @@ class DatabaseTransactionTest {
     }
 
     @Test
-    void workRunsInsideAnOpenTransaction() throws Exception {
-        boolean autoCommitInside = await(database.inTransaction(Connection::getAutoCommit));
+    void workRunsInsideAnOpenTransactionWhileTheDriverFlagStaysOn() throws Exception {
+        // The transaction is controlled with SQL, so the driver's flag never changes. What proves the
+        // transaction is that another connection cannot see the write until COMMIT.
+        int seenByOthersInside = await(database.inTransaction(connection -> {
+            assertTrue(connection.getAutoCommit());
+            insertNote(connection, "not yet visible");
+            try (Connection other = openSeparateConnection()) {
+                return countNotes(other);
+            }
+        }));
 
-        assertFalse(autoCommitInside);
+        assertEquals(0, seenByOthersInside);
+        assertEquals(1, countNotes());
     }
 
     @Test
@@ -184,23 +193,54 @@ class DatabaseTransactionTest {
     }
 
     @Test
-    void commitFailureRollsBackAndReportsTheCommitError() throws Exception {
+    void transactionIsRejectedWhenSqliteAlreadyHasOneOpen() throws Exception {
+        try (Connection connection = openSeparateConnection()) {
+            execute(connection, "BEGIN");
+
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> DatabaseManager.runInTransaction(connection, c -> 1));
+            assertTrue(e.getMessage().contains("Nested transactions are not supported"));
+            execute(connection, "ROLLBACK");
+        }
+    }
+
+    @Test
+    void commitThatFailsWhileTheTransactionIsStillOpenRollsBackAndReportsTheCommitError() throws Exception {
         try (Connection real = openSeparateConnection()) {
-            Connection failingCommit = failing(real, "commit");
+            // A COMMIT that fails before doing anything, as a busy COMMIT does: the transaction stays open.
+            Connection failingCommit = failingSql(real, "COMMIT", false);
 
             SQLException thrown = assertThrows(SQLException.class,
                     () -> DatabaseManager.runInTransaction(failingCommit, c -> insertNote(c, "never committed")));
 
-            assertTrue(thrown.getMessage().contains("commit"));
+            assertFalse(thrown instanceof CommitOutcomeUnknownException, "SQLite still held it: certainly not committed");
+            assertTrue(thrown.getMessage().contains("COMMIT failed (simulated)"));
             assertTrue(real.getAutoCommit());
+            assertFalse(transactionOpen(real), "rolled back");
             assertEquals(0, countNotes(real));
+        }
+    }
+
+    @Test
+    void commitThatFailsAfterSqliteEndedTheTransactionIsReportedAsUnknown() throws Exception {
+        try (Connection real = openSeparateConnection()) {
+            // COMMIT reports an error but the transaction is gone. Here the COMMIT really ran first,
+            // so the row IS stored: exactly why "no transaction left" must not be read as "not committed".
+            Connection failingCommit = failingSql(real, "COMMIT", true);
+
+            CommitOutcomeUnknownException thrown = assertThrows(CommitOutcomeUnknownException.class,
+                    () -> DatabaseManager.runInTransaction(failingCommit, c -> insertNote(c, "outcome unknown")));
+
+            assertTrue(thrown.getCause().getMessage().contains("COMMIT failed (simulated)"), "the COMMIT error is kept");
+            assertFalse(transactionOpen(real));
+            assertEquals(1, countNotes(real));
         }
     }
 
     @Test
     void failedRollbackIsSuppressedAndTheHalfDoneWorkIsNotCommitted() throws Exception {
         Connection real = openSeparateConnection();
-        Connection failingRollback = failing(real, "rollback");
+        Connection failingRollback = failingSql(real, "ROLLBACK", false);
         IllegalStateException workFailure = new IllegalStateException("work failed");
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
@@ -211,12 +251,31 @@ class DatabaseTransactionTest {
 
         assertSame(workFailure, thrown);
         assertTrue(Arrays.stream(thrown.getSuppressed())
-                        .anyMatch(s -> s instanceof SQLException && s.getMessage().contains("rollback")),
+                        .anyMatch(s -> s instanceof SQLException && s.getMessage().contains("ROLLBACK failed")),
                 "rollback failure should be suppressed on the original exception");
-        // The connection was closed instead of switching auto-commit back on, which would commit.
+        // The transaction was still open, so the connection was closed: SQLite rolls it back.
         assertTrue(real.isClosed());
         try (Connection check = openSeparateConnection()) {
             assertEquals(0, countNotes(check));
+        }
+    }
+
+    @Test
+    void rollbackReportedAsFailedAfterSqliteEndedTheTransactionKeepsTheConnection() throws Exception {
+        try (Connection real = openSeparateConnection()) {
+            Connection failingRollback = failingSql(real, "ROLLBACK", true, 1);
+            IllegalStateException workFailure = new IllegalStateException("work failed");
+
+            assertSame(workFailure, assertThrows(IllegalStateException.class,
+                    () -> DatabaseManager.runInTransaction(failingRollback, c -> {
+                        insertNote(c, "half done");
+                        throw workFailure;
+                    })));
+
+            // SQLite confirms nothing is open: the work was not committed and the connection is fine.
+            assertFalse(real.isClosed());
+            assertFalse(transactionOpen(real));
+            assertEquals(0, countNotes(real));
         }
     }
 
@@ -285,14 +344,28 @@ class DatabaseTransactionTest {
         }
     }
 
-    /** Wraps a real connection so that one method always fails, to simulate driver errors. */
-    private static Connection failing(Connection real, String methodName) {
+    private static Connection failingSql(Connection real, String sql, boolean runItFirst) {
+        return failingSql(real, sql, runItFirst, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Wraps a real connection so that preparing {@code sql} (the manager's own transaction control)
+     * fails, to simulate SQLite errors. With {@code runItFirst} the statement really runs on the real
+     * connection before the failure is reported, as when SQLite ended the transaction anyway.
+     * Only the first {@code times} attempts fail.
+     */
+    private static Connection failingSql(Connection real, String sql, boolean runItFirst, int times) {
+        int[] remaining = {times};
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
                 new Class<?>[] {Connection.class},
                 (proxy, method, args) -> {
-                    if (method.getName().equals(methodName)) {
-                        throw new SQLException(methodName + " failed (simulated)");
+                    if (method.getName().equals("prepareStatement") && sql.equals(args[0]) && remaining[0] > 0) {
+                        remaining[0]--;
+                        if (runItFirst) {
+                            execute(real, sql);
+                        }
+                        throw new SQLException(sql + " failed (simulated)");
                     }
                     try {
                         return method.invoke(real, args);
@@ -300,6 +373,19 @@ class DatabaseTransactionTest {
                         throw e.getCause();
                     }
                 });
+    }
+
+    private static boolean transactionOpen(Connection connection) throws SQLException {
+        try {
+            execute(connection, "BEGIN");
+        } catch (SQLException e) {
+            if (e.getMessage().contains("within a transaction")) {
+                return true;
+            }
+            throw e;
+        }
+        execute(connection, "ROLLBACK");
+        return false;
     }
 
     /** Stands in for a fatal JVM error such as OutOfMemoryError. */
