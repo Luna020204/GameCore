@@ -96,6 +96,56 @@ ID 명명 규칙, 버전 관리, 새 아이템 등록 방법, 다른 모듈에�
 
 **보장하지 않는 것:** PDC 식별은 암호학적 위조 방지가 아닙니다. PDC 값에는 서명이 없으므로 OP의 `/give`, 크리에이티브 모드, 다른 플러그인, NBT 편집 도구로 올바른 값을 쓰면 `Valid`로 판정됩니다. 정상 아이템을 복제한 아이템도 원본과 구분하지 않습니다. 따라서 OP·크리에이티브 권한과 서버 접근 관리가 전제 조건입니다.
 
+## 데이터베이스
+
+GameCore는 서버 데이터를 SQLite 파일 하나에 저장합니다. SQLite 드라이버(`sqlite-jdbc`)는 Paper 서버에 이미 들어 있으므로 플러그인 JAR에 포함하지 않습니다. 테스트에서만 같은 버전을 `testRuntimeOnly`로 받습니다.
+
+이 절은 서버 운영에 필요한 내용입니다. DB를 사용하는 코드를 작성할 때의 규칙(스레드, 트랜잭션, SQL 제한, Repository, 마이그레이션 작성법)은 [docs/database.md](docs/database.md)에 있습니다.
+
+### 파일 위치
+
+기본값은 `plugins/GameCore/gamecore.db`입니다. 위치는 `plugins/GameCore/config.yml`에서 바꿀 수 있지만, 플러그인 폴더 안의 상대 경로만 허용합니다. 절대 경로, `..`, 플러그인 폴더 밖을 가리키는 심볼릭 링크는 설정 오류로 처리됩니다.
+
+DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 폴더에 `gamecore.db-wal`, `gamecore.db-shm` 파일이 함께 생깁니다. 정상 종료하면 WAL 내용이 본 파일에 반영되고 이 두 파일은 사라질 수 있습니다. 서버가 비정상 종료되면 남아 있으며, 다음 시작 때 SQLite가 이 파일로 복구합니다. **`-wal`, `-shm` 파일을 직접 지우지 마세요.**
+
+### 설정 (`config.yml`)
+
+| 키 | 기본값 | 허용 범위 | 설명 |
+|---|---|---|---|
+| `database.file` | `gamecore.db` | 플러그인 폴더 안의 상대 경로 | DB 파일 |
+| `database.startup-timeout-seconds` | `30` | 정수 1~300 | DB 열기와 마이그레이션 전체에 주는 시간 |
+| `database.shutdown-timeout-seconds` | `10` | 정수 1~60 | 종료 시 남은 DB 작업을 끝내고 파일을 닫는 시간 |
+
+값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid database settings in config.yml: ...` 오류를 남기고 비활성화됩니다.
+
+### 시작과 종료
+
+- 서버가 GameCore를 켤 때 DB를 열고 마이그레이션을 적용합니다. 이 과정 전체가 `startup-timeout-seconds` 안에 끝나지 않거나 실패하면, DB를 닫고 GameCore를 비활성화합니다. 데이터 없이 반쯤 켜진 상태로 동작하지 않습니다.
+- 서버를 끌 때 남은 DB 작업을 순서대로 끝낸 뒤 연결을 닫습니다(`Closed SQLite database ...` 로그). `shutdown-timeout-seconds` 안에 끝나지 않으면 연결을 강제로 닫고, 확인되지 않으면 SEVERE 로그를 남깁니다. 이미 SQLite 안에서 실행 중인 작업은 중단되지 않으며 나중에 끝날 수 있습니다.
+- DB 작업 중 JVM 오류(예: `OutOfMemoryError`)가 나거나 연결 상태를 확인할 수 없으면 DB는 FAILED 상태가 되어 모든 작업을 거부합니다. 로그에 `GameCore database is now FAILED`가 남으며, 서버를 다시 시작해야 합니다.
+
+### 마이그레이션 (운영자가 볼 로그)
+
+- 시작할 때 필요한 스키마 변경이 자동으로 적용되고, 적용된 버전은 DB의 `schema_version` 테이블에 기록됩니다. 정상이면 `Database ready at schema version N`이 출력됩니다.
+- 마이그레이션이 실패하거나 DB 상태가 예상과 다르면(다운그레이드, 버전 기록 없이 테이블만 있는 DB 등) DB를 바꾸지 않고 GameCore를 비활성화합니다. 실패한 마이그레이션은 버전 기록과 함께 롤백되며, 다음 시작 때 다시 시도합니다.
+- **이전 버전의 플러그인으로 되돌리면** DB 버전이 더 높아 시작을 거부합니다. 플러그인을 되돌릴 때는 그 전에 만든 백업으로 DB도 함께 되돌립니다.
+- 마이그레이션 작성 규칙은 [docs/database.md](docs/database.md#마이그레이션)를 봅니다.
+
+### 백업
+
+1. 서버 콘솔에서 `stop`으로 **정상 종료**합니다. 로그에 `Closed SQLite database ...`가 있는지 확인합니다.
+2. `plugins/GameCore/` 폴더에서 `gamecore.db`와, 남아 있다면 `gamecore.db-wal`, `gamecore.db-shm`을 **함께** 복사합니다. 정상 종료 후에는 `.db` 파일만 있는 경우가 많습니다.
+3. 백업 파일 이름에 날짜를 붙여 서버 밖에 보관합니다.
+
+서버가 켜져 있는 동안 파일만 복사하면 일관되지 않은 백업이 될 수 있으므로, 이 방법은 서버를 멈춘 상태에서만 사용합니다.
+
+### 복구
+
+1. 서버를 정상 종료합니다.
+2. 현재 `gamecore.db`, `gamecore.db-wal`, `gamecore.db-shm`을 다른 폴더로 옮겨 보관합니다(지우지 않습니다).
+3. 백업한 파일을 모두 `plugins/GameCore/`에 넣습니다. 백업에 `-wal`, `-shm`이 없었다면 `.db` 파일만 넣습니다. 다른 시점의 `-wal` 파일을 섞으면 안 됩니다.
+4. 서버를 시작하고 로그에서 `Database ready at schema version N`을 확인합니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
