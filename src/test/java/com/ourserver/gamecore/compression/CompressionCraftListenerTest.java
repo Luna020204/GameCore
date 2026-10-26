@@ -117,4 +117,16 @@ class CompressionCraftListenerTest {
             }
         }
     }
+
+    @Test
+    void clicksOnTheCondensedResultAreCancelled() {
+        assertTrue(CompressionCraftListener.cancelsClick(true, true));
+    }
+
+    @Test
+    void clicksOnVanillaResultsAndOtherSlotsAreLeftAlone() {
+        assertFalse(CompressionCraftListener.cancelsClick(true, false), "a vanilla bone block result");
+        assertFalse(CompressionCraftListener.cancelsClick(false, true), "a grid slot while the result shows");
+        assertFalse(CompressionCraftListener.cancelsClick(false, false));
+    }
 }

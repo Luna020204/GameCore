@@ -10,6 +10,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.CraftingInventory;
@@ -37,6 +38,11 @@ import java.util.UUID;
  *       still matches. Changing the inventory inside the cancelled click could leave the
  *       client showing something else, and the check catches a closed window or a second
  *       click in the meantime.</li>
+ *   <li>Backup: whether every way of clicking the result slot fires a {@link CraftItemEvent}
+ *       depends on the server (risk R4). So any click on a result slot showing the condensed
+ *       item is also cancelled as a plain {@link InventoryClickEvent}: a number key, F, Q,
+ *       Ctrl+Q, a middle click or a double click never takes it. Only the craft handler
+ *       crafts; if a supported click ever came without a craft event, nothing is crafted.</li>
  * </ul>
  *
  * This does not clash with {@link CompressionItemGuard}: the guard clears the result only when
@@ -80,6 +86,20 @@ final class CompressionCraftListener implements Listener {
         UUID playerId = event.getWhoClicked().getUniqueId();
         Inventory table = event.getInventory();
         plugin.getServer().getScheduler().runTask(plugin, () -> craftLater(playerId, table, target));
+    }
+
+    // Craft events are click events too; cancelling them here again changes nothing.
+    @EventHandler(priority = EventPriority.LOW)
+    void onClick(InventoryClickEvent event) {
+        if (!(event.getClickedInventory() instanceof CraftingInventory inventory)) {
+            return;
+        }
+        boolean resultSlot = event.getSlotType() == InventoryType.SlotType.RESULT;
+        ItemStack result = resultSlot ? inventory.getResult() : null;
+        boolean recipeResult = result != null && !result.isEmpty() && isRecipeResult(identifier.identify(result));
+        if (cancelsClick(resultSlot, recipeResult)) {
+            event.setCancelled(true);
+        }
     }
 
     private void craftLater(UUID playerId, Inventory table, Target target) {
@@ -209,6 +229,11 @@ final class CompressionCraftListener implements Listener {
             case SHIFT_LEFT, SHIFT_RIGHT -> Target.INVENTORY;
             default -> null;
         };
+    }
+
+    /** Every click on a result slot that shows this recipe's result is cancelled. */
+    static boolean cancelsClick(boolean resultSlot, boolean recipeResult) {
+        return resultSlot && recipeResult;
     }
 
     /** Anything GameCore can tell is custom, damaged or not, is not a raw item. */
