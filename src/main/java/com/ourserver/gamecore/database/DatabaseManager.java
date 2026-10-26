@@ -197,6 +197,13 @@ public final class DatabaseManager implements AutoCloseable {
         if (fatalError.get() != null || (failure != null && findError(failure) != null)) {
             return; // the fatal-error path already handles this connection
         }
+        if (failure instanceof CommitOutcomeUnknownException) {
+            // The connection may look clean, but what the database now holds is not known.
+            if (!closed.get()) {
+                failClosed(failure);
+            }
+            return;
+        }
         String leftover;
         try {
             leftover = describeOpenTransaction(current);
@@ -235,43 +242,70 @@ public final class DatabaseManager implements AutoCloseable {
         if (!connection.getAutoCommit()) {
             return "auto-commit turned off, with a transaction open";
         }
-        // The driver cannot see a transaction begun with SQL, so ask SQLite: BEGIN fails inside one.
-        try (PreparedStatement begin = connection.prepareStatement("BEGIN")) {
-            begin.execute();
-        } catch (SQLException e) {
-            if (String.valueOf(e.getMessage()).contains("within a transaction")) {
-                return "a transaction open that was started with SQL";
-            }
-            throw e;
-        }
-        try (PreparedStatement rollback = connection.prepareStatement("ROLLBACK")) {
-            rollback.execute();
+        if (transactionOpen(connection)) {
+            return "a transaction open that was started with SQL";
         }
         return null;
     }
 
+    // Asks SQLite itself, not the driver's auto-commit flag: a plain BEGIN fails inside a transaction.
+    // If it succeeds, the empty transaction it started (which takes no lock) is ended again.
+    private static boolean transactionOpen(Connection connection) throws SQLException {
+        try {
+            execute(connection, "BEGIN");
+        } catch (SQLException e) {
+            if (String.valueOf(e.getMessage()).contains("within a transaction")) {
+                return true;
+            }
+            throw e;
+        }
+        execute(connection, "ROLLBACK");
+        return false;
+    }
+
+    private static void execute(Connection connection, String sql) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.execute();
+        }
+    }
+
+    // Only reached if something turned the driver's auto-commit flag off, which this class never
+    // does and the guard refuses to work. Kept as a last line of defence.
     private static void rollBackLeftover(Connection connection) throws SQLException {
         if (!connection.getAutoCommit()) {
             connection.rollback();
             // Only now: with the work rolled back, turning auto-commit on commits nothing.
             connection.setAutoCommit(true);
         } else {
-            try (PreparedStatement rollback = connection.prepareStatement("ROLLBACK")) {
-                rollback.execute();
-            }
+            execute(connection, "ROLLBACK");
         }
     }
 
     /**
      * Queues work to run on the database thread inside one transaction.
      *
-     * <p>The transaction begins before the work runs (BEGIN IMMEDIATE) and commits after it
-     * returns. If the work or the commit throws anything, including an {@link Error}, the
-     * transaction is rolled back and the original exception is reported, and the connection
-     * goes back to auto-commit mode so later work is unaffected. If the rollback itself fails,
-     * it is attached to the original exception as a suppressed exception and the connection is
-     * closed rather than risk committing half-done work; later work then fails. An Error, in
-     * the work or in the rollback, also makes the whole manager FAILED.
+     * <p>The transaction is controlled with SQL on the real connection: {@code BEGIN IMMEDIATE}
+     * before the work, {@code COMMIT} after it. The driver's auto-commit flag stays on throughout:
+     * its own transaction methods start the next transaction straight after every commit or
+     * rollback, which could fail after the commit had already happened.
+     *
+     * <ul>
+     *   <li>BEGIN fails (for example SQLITE_BUSY while another process holds the write lock): the
+     *       work does not run and the future fails. The manager stays usable once SQLite confirms
+     *       no transaction is open.</li>
+     *   <li>The work throws anything, including an {@link Error}: the transaction is rolled back
+     *       and the original exception is reported.</li>
+     *   <li>COMMIT succeeds: the work is committed.</li>
+     *   <li>COMMIT fails and SQLite still holds the transaction: nothing was committed; it is
+     *       rolled back and the COMMIT failure is reported.</li>
+     *   <li>COMMIT fails and no transaction is left: SQLite ended it on its own, and whether the
+     *       work was committed cannot be proven. The future fails with a
+     *       {@link CommitOutcomeUnknownException} and the manager becomes FAILED.</li>
+     *   <li>ROLLBACK fails and the transaction may still be open: the connection is closed (SQLite
+     *       rolls back an open transaction when its connection closes) and the manager becomes
+     *       FAILED. An Error anywhere also makes it FAILED.</li>
+     * </ul>
+     * Problems met while recovering are kept as suppressed exceptions on the reported one.
      *
      * <p>Use this for every piece of work that writes more than one statement, so a failure
      * never leaves half of the changes behind.
@@ -285,61 +319,99 @@ public final class DatabaseManager implements AutoCloseable {
         return submitInternal(connection -> runInTransaction(connection, real -> runGuarded(real, work)));
     }
 
-    // Package-private so tests can drive it with a connection whose rollback fails.
+    // Package-private so tests can drive it with a connection whose SQL fails.
     static <T> T runInTransaction(Connection connection, SqlWork<T> work) throws SQLException {
         if (!connection.getAutoCommit()) {
             throw new IllegalStateException(
                     "A transaction is already active on this connection. Nested transactions are not supported.");
         }
-        connection.setAutoCommit(false); // BEGIN IMMEDIATE
+        try {
+            execute(connection, "BEGIN IMMEDIATE");
+        } catch (SQLException beginFailed) {
+            if (String.valueOf(beginFailed.getMessage()).contains("within a transaction")) {
+                throw new IllegalStateException(
+                        "A transaction is already active on this connection. Nested transactions are not supported.",
+                        beginFailed);
+            }
+            // For example SQLITE_BUSY: another process held the write lock past the busy timeout.
+            // BEGIN should leave nothing open, but SQLite is asked rather than trusted.
+            rollBackIfOpen(connection, beginFailed);
+            throw beginFailed;
+        }
         T result;
         try {
             result = work.run(connection);
-            connection.commit(); // COMMIT
         } catch (Throwable failure) {
             // Errors are rolled back too, then rethrown unchanged: they are not treated as handled.
-            if (rollback(connection, failure)) { // ROLLBACK
-                restoreAutoCommit(connection, failure);
-            } else {
-                // Turning auto-commit back on would COMMIT the half-done work, so close the
-                // connection instead. SQLite rolls back an open transaction when its connection
-                // closes. Later work then fails until the plugin is restarted.
-                closeAfterFailedRollback(connection, failure);
-            }
+            rollBackAfterFailure(connection, failure);
             throw failure;
         }
         try {
-            connection.setAutoCommit(true);
-        } catch (SQLException e) {
-            throw new DatabaseException("Transaction was committed, but auto-commit mode could not be restored", e);
+            execute(connection, "COMMIT");
+        } catch (SQLException commitFailed) {
+            throw afterFailedCommit(connection, commitFailed);
         }
         return result;
+    }
+
+    // Decides what a failed COMMIT means, by asking SQLite whether the transaction is still open.
+    private static SQLException afterFailedCommit(Connection connection, SQLException commitFailed) {
+        boolean stillOpen;
+        try {
+            stillOpen = transactionOpen(connection);
+        } catch (Throwable e) {
+            commitFailed.addSuppressed(e);
+            return new CommitOutcomeUnknownException("COMMIT failed and the transaction state could not be"
+                    + " checked, so whether the work was committed is unknown", commitFailed);
+        }
+        if (stillOpen) {
+            // SQLite still holds the transaction, so nothing was committed. Roll it back.
+            rollBackAfterFailure(connection, commitFailed);
+            return commitFailed;
+        }
+        return new CommitOutcomeUnknownException("COMMIT failed and SQLite has already ended the transaction,"
+                + " so whether the work was committed cannot be proven", commitFailed);
     }
 
     // Each step below catches Throwable, Errors included, and keeps it as suppressed on the
     // original failure, so neither the original nor the follow-up problem is lost.
 
-    private static boolean rollback(Connection connection, Throwable failure) {
+    // Rolls the transaction back. If ROLLBACK fails and the transaction may still be open, the
+    // connection is closed instead: SQLite rolls back an open transaction when its connection
+    // closes, and the check after the work then fails the manager closed. No transaction left
+    // means SQLite already rolled it back: it was never committed, so that is safe.
+    private static void rollBackAfterFailure(Connection connection, Throwable failure) {
         try {
-            connection.rollback();
-            return true;
+            execute(connection, "ROLLBACK");
+            return;
         } catch (Throwable e) {
             failure.addSuppressed(e);
-            return false;
         }
+        try {
+            if (!transactionOpen(connection)) {
+                return;
+            }
+        } catch (Throwable e) {
+            failure.addSuppressed(e);
+        }
+        closeAfterFailedRollback(connection, failure);
+    }
+
+    private static void rollBackIfOpen(Connection connection, Throwable failure) {
+        try {
+            if (!transactionOpen(connection)) {
+                return;
+            }
+        } catch (Throwable e) {
+            failure.addSuppressed(e);
+            return; // the check after the work asks again and fails closed if it still cannot tell
+        }
+        rollBackAfterFailure(connection, failure);
     }
 
     private static void closeAfterFailedRollback(Connection connection, Throwable failure) {
         try {
             connection.close();
-        } catch (Throwable e) {
-            failure.addSuppressed(e);
-        }
-    }
-
-    private static void restoreAutoCommit(Connection connection, Throwable failure) {
-        try {
-            connection.setAutoCommit(true);
         } catch (Throwable e) {
             failure.addSuppressed(e);
         }

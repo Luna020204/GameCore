@@ -96,10 +96,12 @@ class DatabaseFailClosedTest {
     @Test
     void errorDuringRollbackOfAnSqlFailureMarksFailedAndKeepsBothProblems() throws Exception {
         SimulatedFatalError rollbackError = new SimulatedFatalError("rollback");
-        openDatabase(real -> failingWith(real, "rollback", rollbackError));
+        AtomicBoolean armed = new AtomicBoolean();
+        openDatabase(real -> failingOnSql(real, "ROLLBACK", rollbackError, armed));
 
         CompletableFuture<Void> future = database.inTransaction(connection -> {
             insertNote(connection, "half done");
+            armed.set(true); // the next ROLLBACK is the manager's own, for this failed transaction
             execute(connection, "INSERT INTO missing_table VALUES (1)");
             return null;
         });
@@ -117,11 +119,13 @@ class DatabaseFailClosedTest {
     @Test
     void secondErrorDuringRollbackKeepsTheFirstErrorAsTheReportedFailure() throws Exception {
         SimulatedFatalError rollbackError = new SimulatedFatalError("rollback");
-        openDatabase(real -> failingWith(real, "rollback", rollbackError));
+        AtomicBoolean armed = new AtomicBoolean();
+        openDatabase(real -> failingOnSql(real, "ROLLBACK", rollbackError, armed));
         SimulatedFatalError workError = new SimulatedFatalError("work");
 
         CompletableFuture<Void> future = database.inTransaction(connection -> {
             insertNote(connection, "half done");
+            armed.set(true);
             throw workError;
         });
 
@@ -263,13 +267,16 @@ class DatabaseFailClosedTest {
         }
     }
 
-    /** Wraps a real connection so that one method throws the given Error, as if the JVM failed there. */
-    private static Connection failingWith(Connection real, String methodName, Error error) {
+    /**
+     * Wraps a real connection so that, once armed, preparing one SQL text (the manager's own
+     * ROLLBACK) throws the given Error, once.
+     */
+    private static Connection failingOnSql(Connection real, String sql, Error error, AtomicBoolean armed) {
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
                 new Class<?>[] {Connection.class},
                 (proxy, method, args) -> {
-                    if (method.getName().equals(methodName)) {
+                    if (method.getName().equals("prepareStatement") && sql.equals(args[0]) && armed.getAndSet(false)) {
                         throw error;
                     }
                     try {
