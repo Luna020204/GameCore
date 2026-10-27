@@ -5,34 +5,56 @@ import com.ourserver.gamecore.common.item.CustomItemProvider;
 import com.ourserver.gamecore.common.item.CustomItemTestCommand;
 import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.common.item.TestCustomItems;
-import com.ourserver.gamecore.database.DatabaseBootstrap;
 import com.ourserver.gamecore.database.DatabaseException;
-import com.ourserver.gamecore.database.DatabaseManager;
-import com.ourserver.gamecore.database.DatabaseSettings;
-import com.ourserver.gamecore.database.Migrations;
+import com.ourserver.gamecore.identity.PlayerAccountService;
+import com.ourserver.gamecore.identity.PlayerLoginListener;
+import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
+import com.ourserver.gamecore.identity.permission.PermissionRegistry;
+import com.ourserver.gamecore.identity.permission.PermissionService;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
-import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 
 public final class GameCore extends JavaPlugin {
 
-    private DatabaseManager database;
-    private Duration databaseShutdownTimeout;
+    private GameCoreServices services;
+    private PermissionRegistry permissions;
     private CustomItems customItems;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        if (!startDatabase()) {
+        if (!startServices()) {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        try {
+            services.startModulesOrClose(getLogger(), this::startModules);
+        } catch (RuntimeException | Error e) {
+            // The database is already closed. Drop what was half set up so nothing can use it.
+            customItems = null;
+            permissions = null;
+            services = null;
+            if (e instanceof Error error) {
+                throw error;
+            }
+            getLogger().log(Level.SEVERE, "GameCore failed to start and will be disabled. Its database was closed.", e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        getLogger().info("GameCore " + getPluginMeta().getVersion() + " enabled");
+    }
+
+    // Everything that starts after the core services. If any of it throws, startup is undone.
+    private void startModules() {
+        // Every module that owns permission actions adds its provider here, before the registry is
+        // built. None do yet, so every check is denied with no_policy.
+        List<PermissionPolicyProvider> policyProviders = new ArrayList<>();
+        permissions = PermissionRegistry.create(getLogger(), policyProviders);
 
         boolean itemTestCommands = TestCustomItems.isEnabled(getConfig());
 
@@ -54,14 +76,16 @@ public final class GameCore extends JavaPlugin {
                     + "). Development only: turn this off on production servers.");
         }
 
-        getLogger().info("GameCore " + getPluginMeta().getVersion() + " enabled");
+        // Last, so logins are only recorded once everything else has started.
+        getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
     }
 
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
         customItems = null;
-        closeDatabase();
+        permissions = null;
+        closeServices();
         getLogger().info("GameCore disabled");
     }
 
@@ -73,22 +97,29 @@ public final class GameCore extends JavaPlugin {
         return customItems;
     }
 
+    /** The shared permission check. Only available while the plugin is enabled. */
+    public PermissionService permissions() {
+        if (permissions == null) {
+            throw new IllegalStateException("GameCore is not enabled");
+        }
+        return permissions;
+    }
+
+    /** Player accounts keyed by UUID. Only available while the plugin is enabled. */
+    public PlayerAccountService accounts() {
+        if (services == null) {
+            throw new IllegalStateException("GameCore is not enabled");
+        }
+        return services.accounts();
+    }
+
     // Blocks the main thread until the database is open and migrated, or the startup timeout passes.
-    private boolean startDatabase() {
+    private boolean startServices() {
         try {
-            FileConfiguration config = getConfig();
-            Path dataFolder = getDataFolder().toPath();
-            DatabaseSettings settings = DatabaseSettings.parse(dataFolder,
-                    config.get("database.file"),
-                    config.get("database.startup-timeout-seconds"),
-                    config.get("database.shutdown-timeout-seconds"));
-            settings.checkRealPathInside(dataFolder);
-            database = DatabaseBootstrap.start(settings, getLogger(), Migrations.all(), Clock.systemUTC());
-            databaseShutdownTimeout = settings.shutdownTimeout();
+            services = GameCoreServices.start(getDataFolder().toPath(), getConfig(), getLogger(), Clock.systemUTC());
             return true;
         } catch (IllegalArgumentException e) {
-            getLogger().severe("Invalid database settings in config.yml: " + e.getMessage()
-                    + ". GameCore will be disabled.");
+            getLogger().severe("Invalid settings in config.yml: " + e.getMessage() + ". GameCore will be disabled.");
             return false;
         } catch (DatabaseException e) {
             getLogger().log(Level.SEVERE, "GameCore could not start its database and will be disabled", e);
@@ -96,14 +127,11 @@ public final class GameCore extends JavaPlugin {
         }
     }
 
-    private void closeDatabase() {
-        if (database == null) {
+    private void closeServices() {
+        if (services == null) {
             return;
         }
-        if (!database.close(databaseShutdownTimeout)) {
-            getLogger().severe("The GameCore database could not be closed cleanly. SQLite recovers any"
-                    + " unfinished transaction from its -wal file the next time the server starts; do not delete it.");
-        }
-        database = null;
+        services.close(getLogger());
+        services = null;
     }
 }
