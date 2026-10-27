@@ -124,7 +124,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | `database.startup-timeout-seconds` | `30` | 정수 1~300 | DB 열기와 마이그레이션 전체에 주는 시간 |
 | `database.shutdown-timeout-seconds` | `10` | 정수 1~60 | 종료 시 남은 DB 작업을 끝내고 파일을 닫는 시간 |
 
-값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid database settings in config.yml: ...` 오류를 남기고 비활성화됩니다.
+값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid settings in config.yml: ...` 오류를 남기고 비활성화됩니다. 이 경우 DB 파일은 열지 않습니다.
 
 ### 시작과 종료
 
@@ -153,6 +153,28 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 2. 현재 `gamecore.db`, `gamecore.db-wal`, `gamecore.db-shm`을 다른 폴더로 옮겨 보관합니다(지우지 않습니다).
 3. 백업한 파일을 모두 `plugins/GameCore/`에 넣습니다. 백업에 `-wal`, `-shm`이 없었다면 `.db` 파일만 넣습니다. 다른 시점의 `-wal` 파일을 섞으면 안 됩니다.
 4. 서버를 시작하고 로그에서 `Database ready at schema version N`을 확인합니다.
+
+## 플레이어 계정 (GC-003)
+
+플레이어가 접속하면 월드에 들어오기 전에 Minecraft UUID로 계정을 만들거나 갱신합니다(DB 버전 1의 `players` 테이블). 닉네임이 바뀌어도 같은 계정입니다. 개발자용 설명과 권한 검사(PermissionService) 사용법은 [docs/identity.md](docs/identity.md)에 있습니다.
+
+| 키 | 기본값 | 허용 범위 | 설명 |
+|---|---|---|---|
+| `identity.login-timeout-seconds` | `5` | 정수 1~30 | 접속하는 플레이어가 계정 기록을 기다리는 최대 시간 |
+
+기존 `config.yml`에 이 키가 없으면 기본값 5초를 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
+
+계정을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
+
+| 로그에 보이는 원인 | 의미 |
+|---|---|
+| `did not finish within 5s` | DB가 제한 시간 안에 응답하지 않음. 그 작업은 취소되지 않아 나중에 기록될 수 있음 |
+| `32 account records are already waiting for the database` | DB가 밀려 있어 새 로그인을 바로 거부함 |
+| `the account could not be recorded` | DB 오류, 종료 중, 또는 FAILED 상태 |
+
+이미 접속한 플레이어는 DB에 문제가 생겨도 내보내지 않습니다. 새 플레이어는 `New player account: <이름> (<UUID>)`가 INFO로 남습니다.
+
+**화이트리스트로 거부되는 플레이어도 계정이 기록됩니다.** GameCore의 계정 기록이 서버의 화이트리스트 검사보다 먼저 실행되기 때문입니다(Paper에서 확인). 밴도 같은 순서로 검사되므로 같을 것으로 예상하지만, 테스트하지는 않았습니다. 그래서 `New player account` 로그나 `players` 행이 있어도 실제로 서버에 들어왔다는 뜻은 아닙니다. 자세한 내용은 [docs/identity.md](docs/identity.md#알려진-한계)에 있습니다.
 
 ## 패키지 구조
 

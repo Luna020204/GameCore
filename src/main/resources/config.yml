@@ -16,3 +16,9 @@ database:
 
   # Seconds allowed on shutdown to finish queued database work and close the file (1-60).
   shutdown-timeout-seconds: 10
+
+identity:
+  # Seconds a joining player waits for their account to be recorded before being refused (1-30).
+  # The player is also refused at once if the database is failed, shutting down, or already busy
+  # with 32 unfinished login records.
+  login-timeout-seconds: 5

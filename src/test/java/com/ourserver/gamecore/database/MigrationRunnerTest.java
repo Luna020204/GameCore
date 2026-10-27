@@ -84,9 +84,14 @@ class MigrationRunnerTest {
     }
 
     @Test
-    void productionMigrationListIsEmptyInGc002() {
-        // GC-003 adds the players table as V1.
-        assertTrue(Migrations.all().isEmpty());
+    void productionMigrationListStartsWithThePlayersTableAsV1() {
+        List<Migration> production = Migrations.all();
+
+        assertEquals(1, production.get(0).version());
+        assertEquals("Create players table", production.get(0).description());
+        for (int i = 0; i < production.size(); i++) {
+            assertEquals(i + 1, production.get(i).version());
+        }
     }
 
     @Test
