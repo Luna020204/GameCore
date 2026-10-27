@@ -13,7 +13,7 @@ GameCore의 모든 영구 데이터(플레이어 계정, 지갑과 원장, 이�
 | `Migration`, `Migrations`, `MigrationRunner`, `MigrationResult` | 스키마 버전 관리 |
 | `DatabaseBootstrap` | 시작 시 열기와 마이그레이션을 하나의 마감 시각 안에서 실행 |
 | `DatabaseSettings` | `config.yml`의 DB 설정 검증 |
-| `DatabaseException`, `MigrationException`, `DatabaseStartupException` | 오류 종류 |
+| `DatabaseException`, `MigrationException`, `DatabaseStartupException`, `CommitOutcomeUnknownException` | 오류 종류 |
 
 ## 스레드 모델: `GameCore-DB` 하나
 
@@ -38,6 +38,18 @@ database.submit(connection -> repository.find(connection, uuid))
 | 문장 **두 개 이상**을 쓰는 작업, 읽은 값으로 판단해 쓰는 작업 | `inTransaction(work)` |
 
 - `inTransaction()`은 `BEGIN IMMEDIATE`로 시작합니다. 작업이 정상 반환되면 COMMIT, 예외(`SQLException`, `RuntimeException`, `Error` 모두)가 나면 ROLLBACK 합니다.
+- 이 트랜잭션은 `DatabaseManager`가 실제 연결에서 **SQL `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`으로 직접** 관리하고, JDBC auto-commit 플래그는 계속 켜 둡니다. sqlite-jdbc의 `commit()`·`rollback()`은 끝나자마자 다음 트랜잭션(`begin immediate`)을 시작하는데, 그 단계가 잠금 경합으로 실패하면 **이미 커밋된 작업이 실패로 보고**되기 때문입니다(`DatabaseCommitRestartTest`로 재현). 트랜잭션 상태는 드라이버 플래그가 아니라 SQLite에 직접 확인합니다.
+- 작업(`SqlWork`)과 마이그레이션 본문은 여전히 트랜잭션을 제어할 수 없습니다(아래 `ConnectionGuard`, SQL 규칙).
+
+| 트랜잭션 결과 | 처리 |
+|---|---|
+| `BEGIN IMMEDIATE` 실패 (예: 다른 프로세스가 쓰기 잠금을 busy timeout 5초 넘게 보유 → `SQLITE_BUSY`) | 작업은 실행되지 않고 Future가 실패합니다. SQLite에 열린 트랜잭션이 없음이 확인되면 **FAILED가 아니며** 다음 작업은 정상 실행됩니다 |
+| `COMMIT` 성공 | 커밋 확정 |
+| `COMMIT` 실패, 트랜잭션이 아직 열려 있음 | 커밋되지 않았음이 확실합니다. ROLLBACK 후 COMMIT 오류를 보고하며 매니저는 계속 사용 가능 |
+| `COMMIT` 실패, 트랜잭션이 이미 없음 | 커밋 여부를 증명할 수 없습니다. `CommitOutcomeUnknownException`으로 보고하고 **FAILED** |
+| `ROLLBACK` 실패 | SQLite가 트랜잭션을 이미 끝냈으면 안전(커밋된 적 없음). 열려 있거나 확인할 수 없으면 연결을 닫고(SQLite가 롤백) **FAILED** |
+
+복구 중 생긴 예외는 보고되는 원래 예외에 suppressed로 붙습니다.
 - `submit()`으로 여러 문장을 쓰다가 중간에 실패하면 **앞 문장은 이미 커밋되어 남습니다.** 그래서 여러 문장 쓰기는 반드시 `inTransaction()`을 씁니다.
 - 결과는 `CompletableFuture`로 받습니다. 실패 종류:
   - `DatabaseException`: 작업이 `SQLException`을 던짐 (cause에 원본)
@@ -149,10 +161,12 @@ database.inTransaction(connection -> {
 
 ## FAILED 상태와 종료·재시작
 
-- **FAILED가 되는 경우:** DB 작업 중 JVM `Error`(예: `OutOfMemoryError`, 롤백 중 발생 포함), 또는 작업 후 연결 상태를 깨끗하게 되돌렸는지 확인할 수 없을 때.
+- **FAILED가 되는 경우:** DB 작업 중 JVM `Error`(예: `OutOfMemoryError`, 롤백 중 발생 포함), 작업 후 연결 상태를 깨끗하게 되돌렸는지 확인할 수 없을 때, 또는 COMMIT 결과가 불명확할 때(`CommitOutcomeUnknownException`).
+- **FAILED가 되지 않는 경우:** 다른 프로세스의 잠금 때문에 `BEGIN IMMEDIATE`나 쓰기가 `SQLITE_BUSY`로 실패하는 일반적인 잠금 경합. 그 작업만 실패하고, 연결 상태가 정상임이 확인되면 같은 매니저로 다음 작업이 실행됩니다.
 - FAILED가 되면 대기 중인 작업을 취소하고, 새 작업을 거부하고(`IllegalStateException`, 메시지에 `FAILED`), 연결을 닫습니다. 열린 트랜잭션은 SQLite가 롤백합니다. SEVERE 로그가 남으며 **서버를 재시작해야 복구됩니다.**
 - **종료(`close`)**: 새 작업을 거부하고, 대기 중인 작업을 순서대로 끝낸 뒤 연결을 닫습니다. `shutdown-timeout-seconds`를 넘기면 아직 시작하지 않은 작업은 실패 처리하고, 별도 스레드에서 한 번만 강제로 닫으며, 호출자는 최대 timeout + 1초만 기다립니다. 연결이 닫힌 것이 확인될 때만 `true`를 돌려줍니다.
-- **시간 초과 후의 한계:** SQLite 안에서 이미 실행 중인 호출은 Java에서 멈출 수 없습니다. 시간 초과 뒤에도 그 작업이 커밋될 수 있고, 커밋됐는데 Future는 실패로 보고될 수 있습니다. 돈처럼 중복되면 안 되는 작업은 [GC-201](#후속-story에서-정할-도메인-규칙)의 Transaction ID 멱등성으로 다룹니다.
+- **시간 초과 후의 한계:** SQLite 안에서 이미 실행 중인 호출은 Java에서 멈출 수 없습니다. 시간 초과 뒤에도 그 작업이 커밋될 수 있고, 커밋됐는데 Future는 실패로 보고될 수 있습니다.
+- **실패 보고가 "반영되지 않음"을 뜻하지는 않습니다.** 시간 초과, 종료 중 강제 닫기, `CommitOutcomeUnknownException`에서는 작업이 실제로 커밋됐을 수 있습니다. 그래서 Wallet/Ledger처럼 두 번 반영되면 안 되는 작업은 DB 계층과 별도로 **거래 ID의 UNIQUE 제약과 멱등성**이 필요합니다(재시작 후 같은 거래 ID를 조회해 이미 반영됐는지 확인). [GC-201](#후속-story에서-정할-도메인-규칙)에서 설계합니다.
 - 시작 실패(설정 오류, 열기·마이그레이션 실패, 시작 시간 초과)이면 DB를 정리하고 GameCore를 비활성화합니다. 원인은 SEVERE 로그에 남습니다.
 
 ## WAL 백업·복구 주의사항

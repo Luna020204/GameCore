@@ -5,6 +5,8 @@ import com.ourserver.gamecore.common.item.CustomItemProvider;
 import com.ourserver.gamecore.common.item.CustomItemTestCommand;
 import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.common.item.TestCustomItems;
+import com.ourserver.gamecore.compression.CompressionItems;
+import com.ourserver.gamecore.compression.CompressionModule;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.identity.PlayerAccountService;
 import com.ourserver.gamecore.identity.PlayerLoginListener;
@@ -61,6 +63,7 @@ public final class GameCore extends JavaPlugin {
         // Every module that owns custom items adds its provider here, before the
         // registry is frozen. Order matters only for getAll().
         List<CustomItemProvider> itemProviders = new ArrayList<>();
+        itemProviders.add(CompressionItems::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }
@@ -68,6 +71,7 @@ public final class GameCore extends JavaPlugin {
 
         // Feature modules register their listeners, commands and tasks here,
         // receiving customItems through their constructors.
+        new CompressionModule(this, customItems).enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
             getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
