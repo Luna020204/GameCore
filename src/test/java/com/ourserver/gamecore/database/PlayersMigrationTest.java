@@ -35,6 +35,8 @@ class PlayersMigrationTest {
     private static final Instant NOW = Instant.parse("2026-10-22T12:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String VALID_UUID = "123e4567-e89b-12d3-a456-426614174000";
+    // V1 on its own: later production migrations are tested in their own classes.
+    private static final List<Migration> V1_ONLY = List.of(Migrations.V1_PLAYERS);
 
     @TempDir
     Path tempDir;
@@ -135,7 +137,7 @@ class PlayersMigrationTest {
         List<String> objectsBefore = schemaObjects();
         restart();
 
-        Throwable failure = failureOf(new MigrationRunner(Migrations.all(), CLOCK, LOGGER).migrate(database));
+        Throwable failure = failureOf(new MigrationRunner(V1_ONLY, CLOCK, LOGGER).migrate(database));
 
         assertInstanceOf(MigrationException.class, failure);
         assertTrue(failure.getMessage().startsWith("Migration V1 (Create players table) failed and was rolled back"),
@@ -329,7 +331,7 @@ class PlayersMigrationTest {
     }
 
     private MigrationResult migrate() throws Exception {
-        return await(new MigrationRunner(Migrations.all(), CLOCK, LOGGER).migrate(database));
+        return await(new MigrationRunner(V1_ONLY, CLOCK, LOGGER).migrate(database));
     }
 
     private void insert(String uuid, String name, long firstSeenAt, long lastSeenAt) throws Exception {

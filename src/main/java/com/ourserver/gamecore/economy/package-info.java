@@ -2,9 +2,9 @@
  * Wallets, the transaction ledger, and the dynamic server market
  * (pricing engine and sell service).
  *
- * <p>So far it holds the shared types and contracts of wallets and the ledger (GC-201, MS-12); see
- * docs/economy.md. Storage, the wallet service, the login hook and the audit follow in later pull
- * requests.
+ * <p>So far it holds the shared types and contracts of wallets and the ledger (GC-201, MS-12) and
+ * their SQLite storage (migration V2); see docs/economy.md. The wallet service, the login hook and
+ * the audit follow in later pull requests.
  *
  * <p>Rules:
  * <ul>
