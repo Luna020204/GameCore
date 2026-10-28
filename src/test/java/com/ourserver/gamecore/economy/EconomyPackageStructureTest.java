@@ -55,7 +55,8 @@ class EconomyPackageStructureTest {
 
     @Test
     void storageAndWriteTypesAreNotPublic() {
-        for (Class<?> type : List.of(WalletRepository.class, LedgerRepository.class, NewLedgerEntry.class)) {
+        for (Class<?> type : List.of(WalletRepository.class, LedgerRepository.class, NewLedgerEntry.class,
+                SqliteWalletRepository.class, SqliteLedgerRepository.class, LedgerTypeCheck.class)) {
             assertFalse(Modifier.isPublic(type.getModifiers()), type + " must stay package-private");
         }
     }
