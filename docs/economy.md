@@ -2,12 +2,15 @@
 
 GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는 거래 원장(`ledger_entries`)으로 관리합니다. 모든 잔액 변경은 `WalletService`를 거치며, 지갑 갱신과 원장 기록이 한 트랜잭션에서 함께 이루어집니다.
 
-> **작성 중.** 지금은 공통 타입과 계약(PR0), 스키마와 Repository(PR1)까지 있습니다. 서비스, 로그인 연동, 감사는 이후 PR에서 채웁니다. 각 절에 담당 PR을 표시했습니다.
+> **작성 중.** 지금은 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2)까지 있습니다. 실제 지갑 생성·초기 지급, 로그인 연동, 감사는 PR3에서 채웁니다. 각 절에 담당 PR을 표시했습니다.
 
-## 현재 상태와 배포 주의 (PR1 기준)
+## 현재 상태와 배포 주의 (PR2 기준)
 
-- **들어 있는 것:** 공통 타입(PR0), V2 마이그레이션의 테이블 3개와 패키지 내부 Repository(PR1)
-- **아직 없는 것:** `WalletService`(지급, 차감, 이체), 지갑 생성과 초기 지급(`WalletProvisioner`), 로그인 연동, 시작 시 유형 일치 검사 연결, 감사. 그래서 서버에서 지갑이나 원장 행이 만들어지는 경로는 아직 없습니다.
+- **들어 있는 것:** 공통 타입(PR0), V2 마이그레이션의 테이블 3개와 패키지 내부 Repository(PR1), **`WalletService`와 지갑 보장 인터페이스 `WalletProvisioning`만**(PR2)
+- **PR3 범위(아직 없음):** 실제 `WalletProvisioner`(초기 지급), 초기 잔액 설정(`economy.starting-balance-minor`), `WalletService`를 만들어 GameCore 시작 과정에 연결하는 것, 로그인 연동, 시작 시 유형 일치 검사 연결, 감사
+- **서버에서는 `WalletService`가 아직 활성화되지 않습니다.** 서비스를 만드는 코드가 GameCore에 없으므로, 서버에서 지갑이나 원장 행이 만들어지는 경로는 아직 없습니다.
+- **실패한 거래는 아무것도 남기지 않습니다.** 거절되거나 실패한 거래는 그 트랜잭션에서 새로 만든 지갑과 초기 지급(MINT)까지 함께 롤백됩니다.
+- **커밋 결과가 불명확할 때(`CommitOutcomeUnknownException`, 시간 초과 등):** **새 Transaction ID를 만들지 마세요.** 원래 ID로 `findTransaction(id)`를 확인하고, 없으면 **같은 ID와 같은 내용**으로 다시 요청합니다. `CommitOutcomeUnknownException`이면 매니저가 FAILED가 되므로 서버를 재시작한 뒤에 확인합니다. 새 ID로 보내면 같은 거래가 두 번 반영될 수 있습니다.
 - **⚠️ PR1이 병합된 뒤 서버를 시작하면 V2가 자동으로 적용됩니다.** `Migrations.all()`에 V2가 들어 있어서, GameCore가 시작하면서 마이그레이션을 실행할 때 `ledger_entry_types`, `wallets`, `ledger_entries`를 만듭니다. 로그에 `Database ready at schema version 2`가 남습니다.
   - **스키마 변경은 되돌릴 수 없습니다.** 마이그레이션은 앞으로만 진행하고, V2가 적용된 DB를 이전 버전 GameCore로 열면 시작을 거부합니다.
   - **배포 전에 DB를 백업하세요.** 서버를 정상 종료한 뒤 `plugins/GameCore/`의 `.db` 파일과, 있다면 `-wal`·`-shm` 파일까지 함께 복사합니다([README](../README.md)의 백업 절차와 같음).
@@ -97,10 +100,40 @@ DB가 직접 강제하는 규칙:
 - `updated_at`은 뒤로 가지 않습니다(`max(updated_at, ?)`).
 - 조회할 때 유형, Transaction ID, reason은 **저장된 값 그대로** 읽습니다. 그래서 이 버전이 모르는 유형의 행도 실패 없이 읽힙니다. 테이블 제약이 막았어야 할 손상된 행은 `SQLException`으로 보고합니다.
 
-## WalletService 사용법 (PR2에서 작성)
+## WalletService 사용법
 
-## 지갑 생성과 초기 지급 (PR1·PR3에서 작성)
+| 메서드 | 하는 일 |
+|---|---|
+| `wallet(owner)` | 지갑 조회. 없으면 `Optional.empty()`이고 **지갑을 만들지 않음** |
+| `mint(id, to, amount, reason)` | 서버가 발행해 `to`에 지급 |
+| `sink(id, from, amount, reason)` | `from`에서 차감해 경제 밖으로 회수(Claim 비용 등) |
+| `transfer(id, from, to, amount, reason)` | `from`에서 `to`로 이체. 두 잔액이 한 트랜잭션에서 함께 바뀜 |
+| `findTransaction(id)` | 그 ID로 기록된 원장 행. 반영된 적 없으면 empty |
+| `history(owner, beforeEntryId, limit)` | 최신순 이력. 첫 페이지는 `Long.MAX_VALUE`, limit 1~100 |
 
+모든 메서드는 바로 `CompletableFuture`를 돌려주고 DB 스레드에서 완료합니다. Paper API는 부르지 않으므로, 결과로 게임 상태를 바꾸려면 메인 스레드로 돌아갑니다. 돌려받은 Future를 취소해도 DB 작업은 멈추지 않습니다.
+
+### 결과
+- `Applied(entry)`: 이번 호출로 잔액이 바뀌었습니다.
+- `AlreadyApplied(entry)`: 같은 ID와 같은 내용(유형, 송신자, 수신자, 금액, reason)의 요청이 이미 반영됐습니다. 이번에는 아무것도 바뀌지 않았습니다. 지금 잔액이 부족해도 이미 반영된 요청이면 이 결과입니다.
+- `Rejected(reason, detail)`: 아무것도 바뀌지 않았습니다. 이 트랜잭션에서 새로 만든 지갑과 초기 지급까지 함께 롤백됩니다.
+  - DB를 거치지 않고 바로 거절하는 경우: 0원(`INVALID_AMOUNT`), 같은 계정 간 이체(`SAME_ACCOUNT`)
+  - 트랜잭션 안에서 거절하는 경우: `TRANSACTION_ID_CONFLICT`, `UNKNOWN_PLAYER`, `INSUFFICIENT_FUNDS`, `BALANCE_LIMIT`
+- **실패한 Future:** null 인자(`NullPointerException`, DB 작업 없음), 잘못된 이력 페이지(`IllegalArgumentException`), 그리고 DB 오류입니다. **DB 오류는 "반영 안 됨"을 뜻하지 않습니다.** `findTransaction(id)`로 확인하거나, 같은 ID로 같은 요청을 다시 보내세요. 최대 한 번만 반영됩니다.
+
+### 한 거래의 처리 순서 (`inTransaction` 하나)
+1. Transaction ID로 원장을 조회합니다. 있으면 내용을 비교해 `AlreadyApplied` 또는 `TRANSACTION_ID_CONFLICT`로 끝납니다. **이 단계에서 끝나면 지갑 생성이나 초기 지급 같은 변경이 일어나지 않습니다.**
+2. 거래에 관련된 지갑마다 `WalletProvisioning.ensureWallet`을 부릅니다. 지갑이 없으면 이때 만들어지고 초기 지급이 들어갈 수 있으며, 계정이 없으면 `UNKNOWN_PLAYER`입니다.
+3. 쓰기 전에 **송금자 잔액과 수령자 상한을 모두 검사합니다.** 실패하면 내부 예외로 트랜잭션 전체를 롤백한 뒤 `Rejected`로 돌려줍니다.
+4. 잔액을 바꿉니다(조건부 UPDATE). 3단계를 통과했는데 영향 행이 0이면 정상적으로는 일어날 수 없는 상황이라 **예외로 롤백하고 Future를 실패**시킵니다. 그래서 `debit`·`credit`의 `false`는 "지갑 없음"(2단계)이나 "잔액·상한"(3단계)과 섞이지 않고, 한쪽만 바뀐 채 커밋되는 일이 없습니다.
+5. 원장 한 행을 씁니다. 실패하면 잔액 변경까지 모두 롤백됩니다.
+
+- **동시 요청:** DB 스레드 하나가 순서대로 처리하므로 같은 ID의 요청이 동시에 와도 한 번만 반영되고, 잔액 갱신이 유실되지 않습니다.
+- **시각:** 거래 시각은 서비스를 호출한 순간의 시각입니다.
+
+## 지갑 생성과 초기 지급 (실제 구현은 PR3)
+
+- `WalletService`는 지갑 생성을 `WalletProvisioning` 계약에 맡깁니다(PR2). 계약: 호출자의 트랜잭션 안에서만 동작하고 트랜잭션을 열거나 끝내지 않음, 계정 없는 UUID는 `UnknownPlayer`, 기존 지갑은 `Existing`이고 다시 지급하지 않음, 새 지갑은 잔액 0으로 만들고 초기 지급이 0보다 크면 `sys:wallet-init:<uuid>` MINT 한 건을 같은 트랜잭션에 기록한 뒤 `Created`
 - 초기 잔액 설정 `economy.starting-balance-minor`, 기본값 0
 - 0이면 지갑만 만들고 원장은 기록하지 않음. 설정 변경은 기존 지갑에 소급하지 않음
 - `players`에 계정이 있는 UUID에만 지갑을 만듦

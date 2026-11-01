@@ -28,16 +28,42 @@ final class EconomyTestDatabase implements AutoCloseable {
     static final Logger LOGGER = Logger.getLogger(EconomyTestDatabase.class.getName());
 
     final DatabaseManager database;
+    final Path folder;
 
-    private EconomyTestDatabase(DatabaseManager database) {
+    private EconomyTestDatabase(DatabaseManager database, Path folder) {
         this.database = database;
+        this.folder = folder;
     }
 
     static EconomyTestDatabase open(Path folder) throws Exception {
-        DatabaseManager database = new DatabaseManager(folder.resolve("gamecore.db"), LOGGER);
+        DatabaseManager database = new DatabaseManager(file(folder), LOGGER);
         await(database.open());
         await(new MigrationRunner(Migrations.all(), Clock.systemUTC(), LOGGER).migrate(database));
-        return new EconomyTestDatabase(database);
+        return new EconomyTestDatabase(database, folder);
+    }
+
+    static Path file(Path folder) {
+        return folder.resolve("gamecore.db");
+    }
+
+    /** Closes this database and opens the same file again, as a server restart would. */
+    EconomyTestDatabase restart() throws Exception {
+        close();
+        return open(folder);
+    }
+
+    /** Wallets whose balance is not what their ledger entries add up to. */
+    long walletsOutOfBalance() throws Exception {
+        return Long.parseLong(queryStrings("SELECT count(*) FROM wallets w WHERE w.balance_minor <>"
+                + " (SELECT coalesce(sum(amount_minor), 0) FROM ledger_entries WHERE to_uuid = w.player_uuid)"
+                + " - (SELECT coalesce(sum(amount_minor), 0) FROM ledger_entries WHERE from_uuid = w.player_uuid)").getFirst());
+    }
+
+    /** Total balances minus money created (no payer) plus money removed (no receiver); 0 when consistent. */
+    long supplyDifference() throws Exception {
+        return Long.parseLong(queryStrings("SELECT coalesce((SELECT sum(balance_minor) FROM wallets), 0)"
+                + " - (coalesce((SELECT sum(amount_minor) FROM ledger_entries WHERE from_uuid IS NULL), 0)"
+                + " - coalesce((SELECT sum(amount_minor) FROM ledger_entries WHERE to_uuid IS NULL), 0))").getFirst());
     }
 
     void addPlayer(UUID id) throws Exception {
