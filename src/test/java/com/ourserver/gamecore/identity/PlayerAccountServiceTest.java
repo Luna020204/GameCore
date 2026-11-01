@@ -1,5 +1,6 @@
 package com.ourserver.gamecore.identity;
 
+import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.database.DatabaseManager;
 import com.ourserver.gamecore.database.MigrationRunner;
 import com.ourserver.gamecore.database.Migrations;
@@ -10,28 +11,35 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -214,7 +222,240 @@ class PlayerAccountServiceTest {
         assertInstanceOf(IllegalStateException.class, failureOf(accounts.find(STEVE)));
     }
 
+    // --- login participants ---
+    // Participants only record what they see: an assertion failing on the database thread is an
+    // Error, which would fail the whole manager. The checks run on the test thread afterwards.
+
+    @Test
+    void participantSeesANewAccountOnTheLoginsConnection() throws Exception {
+        List<Call> calls = new CopyOnWriteArrayList<>();
+        AtomicInteger rowsVisible = new AtomicInteger(-1);
+        AtomicBoolean onDatabaseThread = new AtomicBoolean();
+        PlayerAccountService service = withParticipants((connection, account, newAccount) -> {
+            calls.add(new Call(account, newAccount));
+            rowsVisible.set(playersIn(connection, account.id()));
+            onDatabaseThread.set(database.isDatabaseThread());
+        });
+        clock.set(2_000);
+
+        LoginRecord record = await(service.recordLogin(STEVE, "Steve"));
+
+        PlayerAccount expected = new PlayerAccount(STEVE, "Steve", 2_000, 2_000);
+        assertEquals(List.of(new Call(expected, true)), calls);
+        assertEquals(1, rowsVisible.get(), "the uncommitted account is visible on the same connection");
+        assertTrue(onDatabaseThread.get());
+        assertEquals(new LoginRecord(expected, true), record);
+        assertEquals(Optional.of(expected), await(service.find(STEVE)), "committed after the participant");
+    }
+
+    @Test
+    void participantSeesAnExistingAccountAsUpdatedByThisLogin() throws Exception {
+        List<Call> calls = new CopyOnWriteArrayList<>();
+        PlayerAccountService service = withParticipants(
+                (connection, account, newAccount) -> calls.add(new Call(account, newAccount)));
+        await(accounts.recordLogin(STEVE, "Steve"));
+
+        clock.set(5_000);
+        LoginRecord renamed = await(service.recordLogin(STEVE, "NotSteve"));
+        clock.set(3_000); // the clock stepped back: last seen must not
+        LoginRecord earlier = await(service.recordLogin(STEVE, "Older"));
+
+        PlayerAccount updated = new PlayerAccount(STEVE, "NotSteve", 1_000, 5_000);
+        assertEquals(List.of(new Call(updated, false), new Call(updated, false)), calls);
+        assertEquals(updated, renamed.account());
+        assertEquals(updated, earlier.account());
+        assertEquals(1, rowCount());
+    }
+
+    @Test
+    void participantsRunOnceEachInListOrderWithTheSameAccount() throws Exception {
+        List<String> order = new CopyOnWriteArrayList<>();
+        List<Call> calls = new CopyOnWriteArrayList<>();
+        PlayerAccountService service = withParticipants(
+                recording("A", order, calls), recording("B", order, calls), recording("C", order, calls));
+
+        await(service.recordLogin(STEVE, "Steve"));
+
+        assertEquals(List.of("A", "B", "C"), order);
+        Call expected = new Call(new PlayerAccount(STEVE, "Steve", 1_000, 1_000), true);
+        assertEquals(List.of(expected, expected, expected), calls);
+        assertEquals(1, rowCount());
+    }
+
+    @Test
+    void sqlExceptionFromAParticipantRollsBackANewAccount() throws Exception {
+        SQLException boom = new SQLException("participant failed (test)");
+
+        Throwable failure = failureOf(withParticipants((connection, account, newAccount) -> {
+            throw boom;
+        }).recordLogin(STEVE, "Steve"));
+
+        assertInstanceOf(DatabaseException.class, failure);
+        assertSame(boom, failure.getCause());
+        assertEquals(0, rowCount());
+        // Only this login failed: the manager still works and the next try records the account.
+        assertFalse(database.isFailed());
+        assertTrue(await(accounts.recordLogin(STEVE, "Steve")).newAccount());
+    }
+
+    @Test
+    void runtimeExceptionFromAParticipantRollsBackANewAccount() throws Exception {
+        IllegalStateException boom = new IllegalStateException("participant failed (test)");
+
+        Throwable failure = failureOf(withParticipants((connection, account, newAccount) -> {
+            throw boom;
+        }).recordLogin(STEVE, "Steve"));
+
+        assertSame(boom, failure);
+        assertEquals(0, rowCount());
+        assertFalse(database.isFailed());
+    }
+
+    @Test
+    void failingParticipantLeavesAnExistingAccountAsItWas() throws Exception {
+        await(accounts.recordLogin(STEVE, "Steve"));
+        clock.set(5_000);
+        LoginParticipant[] failing = {
+                (connection, account, newAccount) -> {
+                    throw new SQLException("participant failed (test)");
+                },
+                (connection, account, newAccount) -> {
+                    throw new IllegalStateException("participant failed (test)");
+                }
+        };
+
+        for (LoginParticipant participant : failing) {
+            failureOf(withParticipants(participant).recordLogin(STEVE, "NotSteve"));
+
+            assertEquals(Optional.of(new PlayerAccount(STEVE, "Steve", 1_000, 1_000)), await(accounts.find(STEVE)));
+            assertEquals(1, rowCount());
+        }
+    }
+
+    @Test
+    void failingParticipantUndoesEarlierParticipantsAndStopsLaterOnes() throws Exception {
+        await(database.submit(c -> {
+            try (PreparedStatement create = c.prepareStatement("CREATE TABLE participant_writes (owner TEXT NOT NULL)")) {
+                create.execute();
+            }
+            return null;
+        }));
+        AtomicInteger laterCalls = new AtomicInteger();
+        PlayerAccountService service = withParticipants(
+                (connection, account, newAccount) -> {
+                    try (PreparedStatement insert = connection.prepareStatement(
+                            "INSERT INTO participant_writes VALUES (?)")) {
+                        insert.setString(1, account.id().toString());
+                        insert.executeUpdate();
+                    }
+                },
+                (connection, account, newAccount) -> {
+                    throw new SQLException("participant failed (test)");
+                },
+                (connection, account, newAccount) -> laterCalls.incrementAndGet());
+
+        failureOf(service.recordLogin(STEVE, "Steve"));
+
+        assertEquals(0, laterCalls.get());
+        assertEquals(0, rowCount());
+        int writes = await(database.submit(c -> {
+            try (PreparedStatement statement = c.prepareStatement("SELECT count(*) FROM participant_writes");
+                 ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getInt(1);
+            }
+        }));
+        assertEquals(0, writes, "the first participant's write was rolled back too");
+    }
+
+    @Test
+    void participantCannotEndTheLoginTransaction() throws Exception {
+        Throwable failure = failureOf(withParticipants(
+                (connection, account, newAccount) -> connection.commit()).recordLogin(STEVE, "Steve"));
+
+        assertInstanceOf(IllegalStateException.class, failure);
+        assertEquals(0, rowCount());
+    }
+
+    @Test
+    void bothLoginWorkFuturesReportAFailingParticipant() throws Exception {
+        PlayerAccountService.LoginWork work = withParticipants((connection, account, newAccount) -> {
+            throw new IllegalStateException("participant failed (test)");
+        }).startLogin(STEVE, "Steve");
+
+        assertInstanceOf(IllegalStateException.class, failureOf(work.result()));
+        assertInstanceOf(IllegalStateException.class, failureOf(work.finished()));
+    }
+
+    @Test
+    void invalidNameNeverReachesParticipants() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        PlayerAccountService service = withParticipants((connection, account, newAccount) -> calls.incrementAndGet());
+
+        assertInstanceOf(IllegalArgumentException.class, failureOf(service.recordLogin(STEVE, " ")));
+
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    void participantListMustHaveNoNulls() {
+        assertThrows(NullPointerException.class, () -> new PlayerAccountService(database, clock, null));
+        assertThrows(NullPointerException.class,
+                () -> new PlayerAccountService(database, clock, Arrays.asList((LoginParticipant) null)));
+    }
+
+    @Test
+    void participantListIsCopiedWhenTheServiceIsBuilt() throws Exception {
+        AtomicInteger original = new AtomicInteger();
+        AtomicInteger added = new AtomicInteger();
+        List<LoginParticipant> participants = new ArrayList<>();
+        participants.add((connection, account, newAccount) -> original.incrementAndGet());
+        PlayerAccountService service = new PlayerAccountService(database, clock, participants);
+
+        participants.clear();
+        participants.add((connection, account, newAccount) -> added.incrementAndGet());
+        await(service.recordLogin(STEVE, "Steve"));
+
+        assertEquals(1, original.get());
+        assertEquals(0, added.get());
+    }
+
+    @Test
+    void emptyParticipantListRecordsLoginsAsUsual() throws Exception {
+        PlayerAccountService service = new PlayerAccountService(database, clock, List.of());
+
+        assertTrue(await(service.recordLogin(STEVE, "Steve")).newAccount());
+        assertFalse(await(service.recordLogin(STEVE, "Steve")).newAccount());
+        assertEquals(1, rowCount());
+    }
+
     // --- helpers ---
+
+    private PlayerAccountService withParticipants(LoginParticipant... participants) {
+        return new PlayerAccountService(database, clock, List.of(participants));
+    }
+
+    private static LoginParticipant recording(String name, List<String> order, List<Call> calls) {
+        return (connection, account, newAccount) -> {
+            order.add(name);
+            calls.add(new Call(account, newAccount));
+        };
+    }
+
+    private static int playersIn(Connection connection, UUID id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT count(*) FROM players WHERE player_uuid = ?")) {
+            statement.setString(1, id.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getInt(1);
+            }
+        }
+    }
+
+    /** What one participant call received. */
+    private record Call(PlayerAccount account, boolean newAccount) {
+    }
 
     private DatabaseManager openMigrated() throws Exception {
         DatabaseManager manager = new DatabaseManager(tempDir.resolve("gamecore.db"), LOGGER);
