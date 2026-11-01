@@ -11,6 +11,7 @@ database:
   file: gamecore.db
 
   # Seconds allowed for opening the database and applying migrations, together (1-300).
+  # The ledger type check that follows gets the same time again.
   # If startup takes longer, GameCore disables itself instead of running without its data.
   startup-timeout-seconds: 30
 
@@ -22,3 +23,9 @@ identity:
   # The player is also refused at once if the database is failed, shutting down, or already busy
   # with 32 unfinished login records.
   login-timeout-seconds: 5
+
+economy:
+  # What a new wallet is granted, in minor units (100 minor = 1 coin), from 0 to 1000000000000000.
+  # The default is 0: wallets start empty. It is paid only when a wallet is first created, so
+  # changing it later never pays wallets that already exist.
+  starting-balance-minor: 0
