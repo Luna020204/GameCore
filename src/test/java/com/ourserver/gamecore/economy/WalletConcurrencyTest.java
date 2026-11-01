@@ -40,8 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a time on its database thread. What is checked is that the results of that serialized work are
  * right, whatever order the requests arrive in.
  *
- * <p>This exercises the economy's own entry points. The login flow does not call the wallet
- * participant yet, so it is not an end-to-end test of concurrent logins.
+ * <p>This exercises the economy's own entry points. Concurrent logins through the whole login path
+ * are in GameCoreEconomyLoginTest.
  */
 class WalletConcurrencyTest {
 

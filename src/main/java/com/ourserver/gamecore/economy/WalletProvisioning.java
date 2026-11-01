@@ -8,8 +8,8 @@ import java.util.UUID;
 
 /**
  * Makes sure a player has a wallet, creating it (and paying the initial grant) the first time.
- * The wallet service calls it for every wallet a transaction touches; the login hook will too.
- * The implementation with the configured initial grant follows in a later pull request.
+ * The wallet service calls it for every wallet a transaction touches, and the login participant
+ * for every login. {@link WalletProvisioner} is the implementation GameCore runs with.
  *
  * <p>Contract for implementations:
  * <ul>

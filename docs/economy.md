@@ -2,13 +2,13 @@
 
 GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는 거래 원장(`ledger_entries`)으로 관리합니다. 모든 잔액 변경은 `WalletService`를 거치며, 지갑 갱신과 원장 기록이 한 트랜잭션에서 함께 이루어집니다.
 
-> **작성 중.** 지금은 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2), PR3의 economy 쪽(실제 지갑 생성·초기 지급, 설정, 구성 객체, 로그인 참여자, 감사)까지 있습니다. GameCore 시작 과정과 로그인 흐름에 연결하는 일은 남아 있습니다. 각 절에 담당 PR을 표시했습니다.
+> 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2), economy 구성 요소와 감사(PR3A), GameCore 시작과 로그인 연결(PR3B)까지 들어 있습니다. 각 절에 담당 PR을 표시했습니다. 플레이어가 쓰는 명령이나 거래 기능은 아직 없습니다.
 
-## 현재 상태와 배포 주의 (PR3 economy 기준)
+## 현재 상태와 배포 주의 (PR3B 기준)
 
-- **들어 있는 것:** 공통 타입(PR0), V2 마이그레이션의 테이블 3개와 패키지 내부 Repository(PR1), `WalletService`와 지갑 보장 인터페이스 `WalletProvisioning`(PR2), 그리고 PR3의 economy 쪽: 실제 `WalletProvisioner`, 초기 잔액 설정 `EconomySettings`, 구성 객체 `EconomyServices`, 로그인 참여자, `LedgerAudit`
-- **아직 없는 것(PR3 연결 작업):** `config.yml`의 `economy.starting-balance-minor` 항목, `GameCoreServices`에서 `EconomyServices`를 만들고 시작 시 유형 검사를 기다리는 것, `PlayerAccountService`가 로그인 참여자를 호출하는 것, `GameCore`의 `wallets()` 접근자
-- **서버에서는 `WalletService`가 아직 활성화되지 않습니다.** 위 연결이 없으므로, 서버에서 지갑이나 원장 행이 만들어지는 경로는 아직 없습니다. 아래 절의 동작은 코드와 자동 테스트 기준입니다.
+- **연결된 것:** `GameCoreServices`가 시작할 때 `economy.starting-balance-minor`를 읽고, `EconomyServices`를 만들고, 원장 유형 검사를 기다립니다. `PlayerAccountService`는 로그인 트랜잭션에서 로그인 참여자를 호출합니다. `GameCore.wallets()`로 `WalletService`를 얻을 수 있습니다.
+- **서버에서 지금 일어나는 것:** 플레이어가 접속하면 지갑이 만들어지고, 초기 잔액이 0보다 크면 지급됩니다(기본값 0). `WalletService`를 호출하는 운영 코드는 아직 없으므로, 그 밖의 거래는 일어나지 않습니다.
+- **시작 시 검사:** 설정이 잘못되면 DB를 열기 전에, 원장 유형이 이 버전과 맞지 않거나 검사가 제한 시간(`database.startup-timeout-seconds`, 열기·마이그레이션과 별도로 한 번 더) 안에 끝나지 않으면 DB를 닫고 GameCore를 비활성화합니다.
 - **실패한 거래는 아무것도 남기지 않습니다.** 거절되거나 실패한 거래는 그 트랜잭션에서 새로 만든 지갑과 초기 지급(MINT)까지 함께 롤백됩니다.
 - **커밋 결과가 불명확할 때(`CommitOutcomeUnknownException`, 시간 초과 등):** **새 Transaction ID를 만들지 마세요.** 원래 ID로 `findTransaction(id)`를 확인하고, 없으면 **같은 ID와 같은 내용**으로 다시 요청합니다. `CommitOutcomeUnknownException`이면 매니저가 FAILED가 되므로 서버를 재시작한 뒤에 확인합니다. 새 ID로 보내면 같은 거래가 두 번 반영될 수 있습니다.
 - **⚠️ PR1이 병합된 뒤 서버를 시작하면 V2가 자동으로 적용됩니다.** `Migrations.all()`에 V2가 들어 있어서, GameCore가 시작하면서 마이그레이션을 실행할 때 `ledger_entry_types`, `wallets`, `ledger_entries`를 만듭니다. 로그에 `Database ready at schema version 2`가 남습니다.
@@ -80,7 +80,7 @@ DB가 직접 강제하는 규칙:
 - FK 때문에 원장 행이 있는 지갑이나, 지갑이 있는 플레이어는 지울 수 없습니다.
 - 잔액 상한 10^15는 `Migrations`에도 상수로 들어 있습니다. database 패키지는 economy를 참조할 수 없어서, `Money.MAX_MINOR`와 같은지는 테스트(`SqliteWalletRepositoryTest`)로 확인합니다.
 
-**새 거래 유형 추가:** 새 마이그레이션에서 `INSERT INTO ledger_entry_types …` 한 줄로 추가합니다. 테이블을 다시 만들 필요가 없습니다. 같은 PR에 `LedgerEntryType` 상수, 서비스 메서드, 감사 규칙 검토, 테스트를 함께 넣습니다(위 "거래 유형" 절). 시작할 때는 `LedgerTypeCheck`가 Java 유형이 모두 DB에 같은 형태로 있는지 확인하고, 아니면 시작을 중단합니다. DB에만 있는 유형은 경고만 남깁니다(이 검사를 시작 과정에 연결하는 것은 PR3).
+**새 거래 유형 추가:** 새 마이그레이션에서 `INSERT INTO ledger_entry_types …` 한 줄로 추가합니다. 테이블을 다시 만들 필요가 없습니다. 같은 PR에 `LedgerEntryType` 상수, 서비스 메서드, 감사 규칙 검토, 테스트를 함께 넣습니다(위 "거래 유형" 절). 시작할 때는 `LedgerTypeCheck`가 Java 유형이 모두 DB에 같은 형태로 있는지 확인하고, 아니면 시작을 중단합니다. DB에만 있는 유형은 경고만 남깁니다.
 
 ## Repository (패키지 내부)
 
@@ -133,7 +133,7 @@ DB가 직접 강제하는 규칙:
 
 ## EconomyServices: 구성과 시작 검사 (PR3)
 
-경제 기능의 실행 객체는 `EconomyServices` 하나로 만듭니다. GameCore가 시작할 때 한 번 만드는 것을 전제로 하며, **GameCore에 연결하는 코드는 아직 없습니다**(위 "현재 상태").
+경제 기능의 실행 객체는 `EconomyServices` 하나로 만듭니다. `GameCoreServices`가 GameCore 시작 때 한 번 만듭니다.
 
 | 메서드 | 하는 일 |
 |---|---|
@@ -144,17 +144,17 @@ DB가 직접 강제하는 규칙:
 
 - `create`는 `WalletProvisioner`를 **하나만** 만들어 `WalletService`와 로그인 참여자가 함께 씁니다. 그래서 지갑을 거래가 먼저 만들든 로그인이 먼저 만들든 같은 규칙으로 한 번만 만들어지고, 초기 지급도 한 번입니다. Provisioner, 로그인 참여자 클래스, Repository는 패키지 밖에 공개하지 않습니다.
 - `verifyLedgerTypes()`는 읽기만 합니다. 유형이 맞으면 정상 완료되고(DB에만 있는 유형은 경고 로그), Java 유형이 DB에 없거나 형태가 다르면 `IllegalStateException`, 테이블을 읽지 못하면 `DatabaseException`으로 실패합니다.
-  - **결과를 기다리는 것, 시간 제한, 실패 시 시작 중단은 호출자의 책임입니다.**
+  - **결과를 기다리는 것, 시간 제한, 실패 시 시작 중단은 호출자의 책임입니다.** `GameCoreServices`가 맡습니다.
   - **DB 스레드에서 부르면 안 됩니다.** `DatabaseManager.submit` 규칙대로 그 자리에서 `IllegalStateException`이 납니다.
 - 시작 시에는 이 유형 검사만 합니다. 전체 감사(`LedgerAudit`)는 시작 과정에서 실행하지 않습니다(아래 "정합성 감사").
 
 ```java
-// 연결 예시 (GameCoreServices에서 할 일, 아직 연결 전)
-EconomySettings settings = EconomySettings.parse(config.get(EconomySettings.STARTING_BALANCE_KEY));
+// GameCoreServices.start의 연결 순서를 줄인 것
+EconomySettings settings = EconomySettings.parse(config.get(EconomySettings.STARTING_BALANCE_KEY)); // DB를 열기 전
 EconomyServices economy = EconomyServices.create(database, settings, clock, logger);
-economy.verifyLedgerTypes().get(timeoutMillis, TimeUnit.MILLISECONDS); // 실패·시간 초과는 시작 실패로 처리
+awaitLedgerTypeCheck(economy.verifyLedgerTypes(), startupTimeout); // 실패·시간 초과는 시작 실패, DB를 닫음
+PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
 WalletService wallets = economy.wallets();
-LoginParticipant participant = economy.loginParticipant();
 ```
 
 ## 지갑 생성과 초기 지급 (PR3)
@@ -183,13 +183,21 @@ LoginParticipant participant = economy.loginParticipant();
 | `WalletService`의 거래 | `Rejected(UNKNOWN_PLAYER)`. 아무것도 바뀌지 않음 |
 | 로그인 참여자 | 로그인 트랜잭션에서는 계정이 방금 기록됐어야 하므로 `IllegalStateException`. 로그인 트랜잭션 전체가 롤백됨 |
 
-## 로그인 연동 (PR3, 연결 전)
+## 로그인 연동 (PR3B)
+
+로그인 기록 시점과 이벤트 순서는 [identity.md](identity.md#로그인-처리-흐름)에 있습니다. 구성 단계(`AsyncPlayerConnectionConfigureEvent`)에서 계정, 지갑, 초기 지급을 한 트랜잭션으로 기록합니다.
 
 - 로그인 참여자(`EconomyServices.loginParticipant()`)는 identity의 `LoginParticipant` 계약을 따릅니다. 로그인 트랜잭션의 연결로 지갑을 보장하고, 트랜잭션을 열거나 끝내지 않으며, 지갑 생성 시각은 계정에 기록된 로그인 시각입니다.
 - 첫 로그인에서 지갑과 초기 지급이 생기고, 재접속에서는 기존 지갑을 그대로 씁니다.
 - 지갑 쪽에서 오류가 나면(DB 오류, 계정 없음, 불변식 위반) 예외를 던지므로, 계정 기록까지 포함한 로그인 트랜잭션 전체가 롤백되고 접속은 거부됩니다(fail-closed).
 - **로그인 타임아웃:** 접속 대기 시간이 지나 플레이어가 거부되어도, 이미 큐에 들어간 DB 작업은 취소되지 않고 나중에 커밋될 수 있습니다. 그러면 계정과 지갑, 초기 지급이 남습니다. 지갑과 초기 지급은 UUID 기준이라 다음 로그인에서는 기존 지갑을 그대로 쓰고 **다시 지급하지 않습니다.**
-- **`PlayerAccountService`가 참여자를 호출하도록 연결하는 것과 실제 로그인 경로의 통합 테스트는 후속 작업입니다**(공유 파일 담당 쪽). 지금 테스트는 로그인과 같은 모양의 트랜잭션을 테스트에서 직접 만들어 참여자를 검증합니다.
+- **지갑 없는 기존 계정:** 계정이 새것인지와 상관없이, 다음 로그인에서 지갑과 초기 지급이 생깁니다. V2 배포 뒤 처음 접속하는 기존 플레이어가 여기에 해당합니다.
+- **입장을 보장하지 않습니다(Policy A의 한계).** 기록 뒤의 재검사 거부, 연결 종료, 시간 초과 뒤의 커밋에서는 입장하지 못한 플레이어에게도 지갑과 지급이 남습니다. 회수하지 않고 다시 지급하지도 않습니다. 목록은 [identity.md의 알려진 한계](identity.md#알려진-한계)에 있습니다.
+
+**⚠️ D16: 결정되지 않은 정책 충돌**
+- 로그인 경로는 서버의 1차 접속 심사를 통과한 플레이어에게 지급합니다(Policy A). 반면 `WalletService`는 `players`에 계정만 있으면 지갑과 초기 지급을 만들고, 접속 자격은 보지 않습니다(설계 Rev.4의 D16: 오프라인 수령자 지급).
+- 그래서 GC-003 때 화이트리스트나 밴으로 거부되면서 계정이 남은 UUID도 거래 상대가 되면 지급받을 수 있습니다.
+- `WalletService`를 호출하는 운영 코드가 없고 기본값이 0이어서 지금은 영향이 없습니다. **결정 전까지는 초기 잔액을 0보다 크게 올리거나 `WalletService`를 플레이어 거래 기능에 연결하지 마세요.**
 
 ## 정합성 감사 (PR3)
 
@@ -216,9 +224,9 @@ LoginParticipant participant = economy.loginParticipant();
 - **제한:** 원장 중간 행의 `balance_after`는 하나하나 검사하지 않습니다. 지갑마다 가장 최근 행만 현재 잔액과 비교합니다.
 - **실행 비용:** 감사는 모든 지갑과 모든 원장 행을 DB 스레드의 작업 하나에서 읽습니다. 그래서 두 테이블을 같은 시점의 상태로 보지만, 데이터가 많으면 그동안 **다른 DB 작업(로그인 기록, 거래)이 뒤에서 기다립니다.** 서버가 한가할 때 실행하세요.
 
-## 검증 범위: 동시 요청(R5)과 커밋 결과 불명확(R8)
+## 검증 범위: 동시 요청(R5), 거래 도중 종료(R7), 커밋 결과 불명확(R8)
 
-아래는 자동 테스트로 확인한 범위입니다. 모두 임시 폴더의 SQLite 파일에서 실행합니다.
+아래는 자동 테스트로 확인한 범위입니다. 모두 임시 폴더의 SQLite 파일에서 실행합니다. 실제 Paper 서버에서 확인한 것은 [identity.md의 검증 범위](identity.md#검증-범위)에 따로 있습니다.
 
 **동시 요청(R5, `WalletConcurrencyTest`)**
 - 요청 스레드마다 같은 시작 신호를 기다렸다가 동시에 작업을 제출합니다. **실제 DB 작업은 DB 스레드 하나가 순서대로 처리**하므로, 확인한 것은 "동시에 들어온 요청을 직렬로 처리한 결과가 맞다"는 것입니다.
@@ -226,7 +234,13 @@ LoginParticipant participant = economy.loginParticipant();
 - 초기 잔액 0과 양수 모두 확인, 이미 있는 지갑에 대한 동시 요청(추가 지급 없음), 서로 다른 UUID 20명에 대한 동시 요청(1인당 지갑 1개, 지급 1건)
 - 같은 UUID에 로그인 참여자 경로와 `WalletService` 지급을 섞은 동시 요청: 초기 지급 1건
 - 모든 시나리오 끝에 `LedgerAudit` `PASS`. 테스트 클래스를 20회 반복 실행해 실패 0회
-- **실제 Minecraft 플레이어의 동시 로그인이나 서버 부하는 시험하지 않았습니다.** 실제 로그인 경로(`PlayerAccountService`)로 20건을 동시에 넣는 시험은 로그인 연결 후의 작업입니다.
+- **실제 로그인 경로(`GameCoreEconomyLoginTest`):** `GameCoreServices.start`로 시작한 서비스의 로그인 처리기에 같은 UUID로 20건을 동시에 넣어도 계정, 지갑, MINT가 각각 1개입니다. 모두 대기열에 들어간 것을 확인한 뒤 DB 스레드를 풀어 줍니다. 미완료 32건일 때 33번째가 바로 거부되는 것도 확인합니다.
+- **실제 Minecraft 플레이어의 동시 로그인이나 서버 부하는 시험하지 않았습니다.**
+
+**거래 도중 종료(R7, `WalletShutdownRecoveryTest`)**
+- 실제 `WalletService`의 이체와 실제 첫 로그인을 마지막 쓰기 뒤, COMMIT 전에 멈춘 다음 `DatabaseManager.close`의 강제 닫기 경로를 탑니다. 멈춘 작업이 인터럽트를 무시하는 경우와 인터럽트에 반응하는 경우를 모두 봅니다.
+- 같은 파일을 다시 열면 거래, 잔액 변경, 계정, 지갑, 지급이 남아 있지 않고 `LedgerAudit` `PASS`입니다. 멈춰 있던 작업을 풀어도 닫힌 연결로는 파일에 닿지 못합니다. 같은 ID로 재시도하면 정확히 한 번 반영됩니다.
+- **한계:** JVM이 살아 있는 상태의 강제 닫기입니다. 프로세스 강제 종료나 전원 차단은 시험하지 않으므로, `-wal` 파일에서 복구하는 SQLite의 동작은 여기서 확인되지 않습니다. JDBC 호출 안에 멈춘 작업은 시간 초과 뒤에도 커밋될 수 있으며, 이것은 `DatabaseCloseTest`가 기록한 한계입니다.
 
 **커밋 결과 불명확(R8, `database` 패키지의 `WalletCommitOutcomeTest`)**
 - 연결을 감싸는 테스트용 대리 객체로 대상 거래의 COMMIT 하나만 바꿔 두 상황을 만듭니다. **통제된 장애 모사이며, 실제 디스크 오류나 전원 차단을 시험한 것은 아닙니다.**

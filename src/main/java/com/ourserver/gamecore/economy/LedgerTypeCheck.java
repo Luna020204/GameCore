@@ -18,7 +18,8 @@ import java.util.logging.Logger;
  * database knows are allowed (a later migration added them) and are logged: this version cannot
  * write them.
  *
- * <p>Runs on the caller's connection, read-only. Not wired into startup yet.
+ * <p>Runs on the caller's connection, read-only. GameCore does not start if it fails; see
+ * {@link EconomyServices#verifyLedgerTypes}.
  */
 final class LedgerTypeCheck {
 

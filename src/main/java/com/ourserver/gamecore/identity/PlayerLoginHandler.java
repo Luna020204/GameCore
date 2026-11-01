@@ -22,9 +22,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Decides whether a joining player may continue, after making sure their account is recorded.
- * Runs on the server's async login threads, never on the main thread, and calls no Paper API
- * other than reading the login result it is given.
+ * Decides whether a joining player may continue, after making sure their account is recorded,
+ * together with whatever the account service's login participants store, such as the wallet.
+ * Runs on the threads the server waits on during login, never on the main thread, and calls no
+ * Paper API other than reading the login result it is given.
  *
  * <p>Waiting is bounded twice. Each login waits at most the configured timeout. And at most
  * {@value #MAX_PENDING_WORK} login records may be unfinished in the database at once: a permit is
@@ -64,7 +65,9 @@ public final class PlayerLoginHandler {
      * Records the login of {@code id} and waits for it, up to the timeout.
      *
      * @param current the login result so far. Anything but {@code ALLOWED} means another plugin
-     *                or the server already refused the player: nothing is recorded and nothing changes
+     *                or the server already refused the player: nothing is recorded and nothing changes.
+     *                {@link PlayerLoginListener} always passes {@code ALLOWED}: a player refused
+     *                earlier does not reach the phase it listens to
      * @return a message to refuse the player with, or empty to let the login continue
      */
     public Optional<Component> admit(AsyncPlayerPreLoginEvent.Result current, UUID id, String name) {

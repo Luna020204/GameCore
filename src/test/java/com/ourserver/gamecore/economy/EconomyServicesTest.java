@@ -230,7 +230,7 @@ class EconomyServicesTest {
         return EconomyServices.create(db.database, new EconomySettings(startingBalanceMinor), CLOCK, LOGGER);
     }
 
-    // The participant on its own, in a transaction of the test's; the login flow does not call it yet.
+    // The participant on its own, in a transaction of the test's rather than through the login flow.
     private void login(LoginParticipant participant, UUID id) throws Exception {
         db.inTransaction(connection -> {
             participant.onLogin(connection, new PlayerAccount(id, "p" + id.toString().substring(0, 8), 1, NOW), false);

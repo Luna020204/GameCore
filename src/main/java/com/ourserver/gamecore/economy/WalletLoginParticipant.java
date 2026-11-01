@@ -13,7 +13,7 @@ import java.util.Objects;
  * wallet service uses, later logins find it and pay nothing.
  *
  * <p>Anything that goes wrong is thrown, so the login transaction rolls back (the account record
- * included) and the player is refused. Not wired into the login flow yet.
+ * included) and the player is refused.
  */
 final class WalletLoginParticipant implements LoginParticipant {
 

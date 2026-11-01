@@ -2,9 +2,9 @@
  * Wallets, the transaction ledger, and the dynamic server market
  * (pricing engine and sell service).
  *
- * <p>So far it holds the shared types and contracts of wallets and the ledger (GC-201, MS-12) and
- * their SQLite storage (migration V2); see docs/economy.md. The wallet service, the login hook and
- * the audit follow in later pull requests.
+ * <p>So far it holds wallets and the ledger (GC-201, MS-12): their shared types and contracts, SQLite
+ * storage (migration V2), the wallet service, the login participant and the audit; see
+ * docs/economy.md. The market does not exist yet.
  *
  * <p>Rules:
  * <ul>
@@ -14,7 +14,7 @@
  *       {@link java.lang.IllegalArgumentException}. A well-formed request that cannot be done is a
  *       {@link com.ourserver.gamecore.economy.WalletResult.Rejected} result. Database failures fail
  *       the returned future and do not prove that nothing was applied.</li>
- *   <li>Only the wallet service writes the ledger, only with the
+ *   <li>Only the wallet service and the provisioner behind it write the ledger, only with the
  *       {@link com.ourserver.gamecore.economy.LedgerEntryType} constants, and every balance change
  *       is written together with its ledger entry in one transaction.</li>
  *   <li>Dependencies point one way: economy may use identity and database; they never use economy.
