@@ -29,7 +29,9 @@ class EconomyPackageStructureTest {
     private static final List<Class<?>> PUBLIC_API = List.of(Money.class, TransactionId.class, Reason.class,
             LedgerEntryType.class, LedgerTypeCode.class, Wallet.class, LedgerEntry.class, WalletResult.class,
             WalletResult.Applied.class, WalletResult.AlreadyApplied.class, WalletResult.Rejected.class,
-            RejectReason.class, WalletService.class);
+            RejectReason.class, WalletService.class, EconomySettings.class, EconomyServices.class,
+            LedgerAudit.class, AuditReport.class, AuditReport.Result.class, AuditReport.WalletMismatch.class,
+            AuditReport.BalanceAfterMismatch.class, AuditReport.Supply.class, AuditReport.InitialGrants.class);
 
     @Test
     void economyUsesNoServerApiAndNoFloatingPoint() throws IOException {
@@ -57,7 +59,8 @@ class EconomyPackageStructureTest {
     void storageAndWriteTypesAreNotPublic() {
         for (Class<?> type : List.of(WalletRepository.class, LedgerRepository.class, NewLedgerEntry.class,
                 SqliteWalletRepository.class, SqliteLedgerRepository.class, LedgerTypeCheck.class,
-                WalletProvisioning.class, TransactionRejected.class)) {
+                WalletProvisioning.class, TransactionRejected.class, WalletProvisioner.class,
+                WalletLoginParticipant.class)) {
             assertFalse(Modifier.isPublic(type.getModifiers()), type + " must stay package-private");
         }
     }
