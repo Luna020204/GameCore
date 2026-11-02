@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.command.BalanceCommand;
 import com.ourserver.gamecore.common.item.CustomItemKeys;
 import com.ourserver.gamecore.common.item.CustomItemProvider;
 import com.ourserver.gamecore.common.item.CustomItemTestCommand;
@@ -80,6 +81,9 @@ public final class GameCore extends JavaPlugin {
             getLogger().warning("Item test commands are enabled (" + TestCustomItems.CONFIG_PATH
                     + "). Development only: turn this off on production servers.");
         }
+        BalanceCommand balance = new BalanceCommand(services.wallets(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> balance.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(balance, this);
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);

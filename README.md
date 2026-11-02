@@ -179,6 +179,18 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 **계정은 서버의 1차 접속 심사(밴, 화이트리스트, 정원)를 통과한 뒤에 기록됩니다.** 이 순서는 Paper 26.3-205의 서버 코드에서 확인한 것이고, 거부되는 접속을 실제 서버에서 시험하지는 않았습니다. 예전 버전(GC-003)에서 거부된 시도로 생긴 계정은 그대로 남아 있습니다. 또한 계정 기록 뒤에도 재검사나 연결 종료로 입장하지 못할 수 있어서, `New player account` 로그나 `players`·`wallets` 행이 있어도 실제로 서버에 들어왔다는 뜻은 아닙니다. 자세한 내용은 [docs/identity.md](docs/identity.md#알려진-한계)에 있습니다.
 
+## 잔액 조회 명령어
+
+| 명령어 | 동작 |
+|---|---|
+| `/balance`, `/bal` | 자기 지갑 잔액을 보여 줍니다. 예: `Your balance: 12.34 coins`(100 minor = 1 coin) |
+
+- `gamecore.balance` 권한이 필요하고 기본값은 모든 플레이어 허용입니다. 다른 플레이어의 잔액은 볼 수 없고, 콘솔과 커맨드 블록에서는 쓸 수 없습니다.
+- 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
+- DB 오류 때는 `Could not read your balance. Please try again in a moment.`가 보이고 서버 로그에 WARNING이 남습니다. 잔액을 0으로 표시하지 않습니다.
+
+아직 잔액을 바꾸는 플레이어 명령은 없습니다. 초기 지급 대상에 관한 D16 정책도 아직 결정되지 않았습니다([docs/economy.md](docs/economy.md#로그인-연동-pr3b)). 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
@@ -190,6 +202,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | `identity` | 플레이어 UUID 계정, 허가/거부 판정 |
 | `claims` | 직사각형 Claim, 기간, 역할, 보호, 만료 |
 | `economy` | 지갑, 거래 원장, 동적 시장 |
+| `command` | 플레이어 명령어 |
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
 | `industry` | 고급 산업 장치(첫 베타 제외) |
