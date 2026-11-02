@@ -9,8 +9,8 @@ import java.util.Objects;
 
 /**
  * Makes sure every player who logs in has a wallet, in the login's own transaction: the first
- * login creates it and pays the starting balance through the same {@link WalletProvisioning} the
- * wallet service uses, later logins find it and pay nothing.
+ * login creates it and pays the starting balance through {@link WalletProvisioning}, later logins
+ * find it and pay nothing. This is the only place wallets are created.
  *
  * <p>Anything that goes wrong is thrown, so the login transaction rolls back (the account record
  * included) and the player is refused.

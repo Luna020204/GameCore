@@ -165,7 +165,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 기존 `config.yml`에 이 키가 없으면 기본값(5초, 0 minor)을 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
 
-**초기 지급을 0보다 크게 올리기 전에** [docs/economy.md](docs/economy.md#로그인-연동-pr3b)의 D16 항목을 확인하세요. 아직 결정되지 않은 정책이 있습니다.
+**지갑과 초기 지급은 로그인에서만 만들어집니다**(D16). 이미 지갑이 있는 플레이어는 오프라인이어도 거래할 수 있습니다. **초기 지급을 0보다 크게 올리기 전에** 이미 지갑을 받은 플레이어에게는 소급되지 않는다는 점을 확인하세요. 자세한 내용은 [docs/economy.md](docs/economy.md#지갑-생성과-초기-지급-pr3-d16)에 있습니다.
 
 계정이나 지갑을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
 
@@ -189,7 +189,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 - 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
 - DB 오류 때는 `Could not read your balance. Please try again in a moment.`가 보이고 서버 로그에 WARNING이 남습니다. 잔액을 0으로 표시하지 않습니다.
 
-아직 잔액을 바꾸는 플레이어 명령은 없습니다. 초기 지급 대상에 관한 D16 정책도 아직 결정되지 않았습니다([docs/economy.md](docs/economy.md#로그인-연동-pr3b)). 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
+아직 잔액을 바꾸는 플레이어 명령은 없습니다. 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
 
 ## 패키지 구조
 

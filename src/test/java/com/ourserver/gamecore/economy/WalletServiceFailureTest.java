@@ -48,6 +48,7 @@ class WalletServiceFailureTest {
         db.addPlayer(A);
         db.addPlayer(B);
         provisioning = new TestWalletProvisioning(coins(1));
+        db.login(provisioning, A, B);
         service = new WalletService(db.database, provisioning, Clock.systemUTC());
     }
 
@@ -66,7 +67,7 @@ class WalletServiceFailureTest {
         assertEquals(1, results.stream().filter(r -> r instanceof WalletResult.Applied).count());
         assertEquals(49, results.stream().filter(r -> r instanceof WalletResult.AlreadyApplied).count());
         assertEquals(Money.ofMinor(1100), balance(A)); // initial grant 1 coin + 10 coins, once
-        assertEquals(List.of("2"), db.queryStrings("SELECT count(*) FROM ledger_entries"));
+        assertEquals(List.of("3"), db.queryStrings("SELECT count(*) FROM ledger_entries")); // two grants, one mint
     }
 
     @Test
@@ -81,7 +82,7 @@ class WalletServiceFailureTest {
     }
 
     @Test
-    void aFailedLedgerInsertRollsBackEveryBalanceAndTheNewWallets() throws Exception {
+    void aFailedLedgerInsertRollsBackEveryBalance() throws Exception {
         LedgerRepository failingInsert = new DelegatingLedger() {
             @Override
             public LedgerEntry insert(Connection connection, NewLedgerEntry entry) throws SQLException {
@@ -93,8 +94,9 @@ class WalletServiceFailureTest {
         Throwable failure = EconomyTestDatabase.rootFailure(service.transfer(id("t1"), A, B, coins(1), PAY));
 
         assertEquals("ledger insert fails (test)", failure.getMessage());
-        assertEquals(List.of("0"), db.queryStrings("SELECT count(*) FROM wallets"));
-        assertEquals(List.of("0"), db.queryStrings("SELECT count(*) FROM ledger_entries"));
+        assertEquals(Money.ofMinor(100), balance(A));
+        assertEquals(Money.ofMinor(100), balance(B));
+        assertEquals(List.of("2"), db.queryStrings("SELECT count(*) FROM ledger_entries")); // the two grants
     }
 
     @Test
@@ -114,25 +116,45 @@ class WalletServiceFailureTest {
         // An update that should have worked but did not is a fault, not a refusal: the future fails.
         assertInstanceOf(IllegalStateException.class, failure);
         assertEquals(Money.ofMinor(600), balance(A));
-        assertEquals(Optional.empty(), await(real.wallet(B)));
+        assertEquals(Money.ofMinor(100), balance(B));
         assertEquals(Optional.empty(), await(real.findTransaction(id("t1"))));
     }
 
     @Test
-    void aProvisioningFailureAfterTheGrantRollsBackTheWalletAndTheGrant() throws Exception {
+    void aProvisioningFailureAtLoginRollsBackTheWalletAndTheGrantAndTheNextLoginPaysOnce() throws Exception {
+        UUID newPlayer = UUID.fromString("33333333-3333-4333-8333-333333333333");
+        db.addPlayer(newPlayer);
         provisioning.failAfterGrant.set(true);
+
+        Throwable failure = EconomyTestDatabase.rootFailure(
+                db.database.inTransaction(connection -> provisioning.ensureWallet(connection, newPlayer, 1)));
+
+        assertInstanceOf(SQLException.class, failure);
+        assertEquals("provisioning fails after the grant (test)", failure.getMessage());
+        assertEquals(Optional.empty(), await(service.wallet(newPlayer)));
+        assertEquals(List.of("2"), db.queryStrings("SELECT count(*) FROM ledger_entries")); // A's and B's grants
+
+        provisioning.failAfterGrant.set(false);
+        db.login(provisioning, newPlayer, newPlayer);
+        assertEquals(Money.ofMinor(100), balance(newPlayer));
+        assertEquals(List.of("3"), db.queryStrings("SELECT count(*) FROM ledger_entries"));
+    }
+
+    @Test
+    void aFailedWalletLookupFailsTheFutureAndIsNotReportedAsARefusal() throws Exception {
+        TestWalletProvisioning failingLookup = new TestWalletProvisioning(coins(1)) {
+            @Override
+            public Lookup findWallet(Connection connection, UUID owner) throws SQLException {
+                throw new SQLException("wallet lookup fails (test)");
+            }
+        };
+        service = new WalletService(db.database, failingLookup, Clock.systemUTC());
 
         Throwable failure = EconomyTestDatabase.rootFailure(service.mint(id("m1"), A, coins(1), PAY));
 
-        // A failure, not a refusal: the future fails with the provisioning's own error.
-        assertInstanceOf(SQLException.class, failure);
-        assertEquals("provisioning fails after the grant (test)", failure.getMessage());
-        assertEquals(List.of("0"), db.queryStrings("SELECT count(*) FROM wallets"));
-        assertEquals(List.of("0"), db.queryStrings("SELECT count(*) FROM ledger_entries"));
-
-        provisioning.failAfterGrant.set(false);
-        assertInstanceOf(WalletResult.Applied.class, await(service.mint(id("m1"), A, coins(1), PAY)));
-        assertEquals(Money.ofMinor(200), balance(A));
+        assertEquals("wallet lookup fails (test)", failure.getMessage());
+        assertEquals(Money.ofMinor(100), balance(A));
+        assertEquals(Optional.empty(), await(service.findTransaction(id("m1"))));
     }
 
     @Test

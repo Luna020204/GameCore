@@ -107,22 +107,33 @@ class EconomyServicesTest {
         EconomyServices economy = openWithPlayers(GRANT);
 
         login(economy.loginParticipant(), A);
+        login(economy.loginParticipant(), B);
         WalletResult result = await(economy.wallets().transfer(TransactionId.of("t1"), A, B, Money.ofMinor(100), PAY));
 
         assertInstanceOf(WalletResult.Applied.class, result);
         assertEquals(Money.ofMinor(GRANT - 100), balance(economy, A));
-        // B's wallet was created by the transfer, with its own single grant.
         assertEquals(Money.ofMinor(GRANT + 100), balance(economy, B));
         assertEquals(2, grants());
     }
 
     @Test
-    void aWalletCreatedByTheWalletServiceGetsNothingMoreAtLogin() throws Exception {
+    void aTransactionBeforeTheFirstLoginIsRefusedAndTheLoginStillPaysOnce() throws Exception {
         EconomyServices economy = openWithPlayers(GRANT);
+        TransactionId id = TransactionId.of("m1");
 
-        assertInstanceOf(WalletResult.Applied.class,
-                await(economy.wallets().mint(TransactionId.of("m1"), A, Money.ofMinor(100), PAY)));
+        WalletResult.Rejected refused = assertInstanceOf(WalletResult.Rejected.class,
+                await(economy.wallets().mint(id, A, Money.ofMinor(100), PAY)));
+        assertEquals(RejectReason.NO_WALLET, refused.reason());
+        assertTrue(await(economy.wallets().wallet(A)).isEmpty());
+        assertEquals(0, count("SELECT count(*) FROM ledger_entries"));
+
         login(economy.loginParticipant(), A);
+        login(economy.loginParticipant(), A);
+        assertEquals(Money.ofMinor(GRANT), balance(economy, A));
+
+        // The refusal did not use the ID up.
+        assertInstanceOf(WalletResult.Applied.class, await(economy.wallets().mint(id, A, Money.ofMinor(100), PAY)));
+        assertInstanceOf(WalletResult.AlreadyApplied.class, await(economy.wallets().mint(id, A, Money.ofMinor(100), PAY)));
         login(economy.loginParticipant(), A);
 
         assertEquals(Money.ofMinor(GRANT + 100), balance(economy, A));
@@ -130,10 +141,11 @@ class EconomyServicesTest {
     }
 
     @Test
-    void neitherPathPaysTheGrantTwice() throws Exception {
+    void neitherLoginsNorTransactionsPayTheGrantTwice() throws Exception {
         EconomyServices economy = openWithPlayers(GRANT);
 
         login(economy.loginParticipant(), A);
+        login(economy.loginParticipant(), B);
         await(economy.wallets().mint(TransactionId.of("m1"), B, Money.ofMinor(1), PAY));
         for (int i = 0; i < 3; i++) {
             login(economy.loginParticipant(), A);
@@ -149,24 +161,25 @@ class EconomyServicesTest {
     }
 
     @Test
-    void aZeroStartingBalanceCreatesEmptyWalletsOnBothPaths() throws Exception {
+    void aZeroStartingBalanceCreatesAnEmptyWalletAtLoginAndNoneInATransaction() throws Exception {
         EconomyServices economy = openWithPlayers(0);
 
         login(economy.loginParticipant(), A);
         WalletResult.Rejected refused = assertInstanceOf(WalletResult.Rejected.class,
                 await(economy.wallets().transfer(TransactionId.of("t1"), B, A, Money.ofMinor(1), PAY)));
 
-        assertEquals(RejectReason.INSUFFICIENT_FUNDS, refused.reason());
+        assertEquals(RejectReason.NO_WALLET, refused.reason());
         assertEquals(Money.ZERO, balance(economy, A));
         assertTrue(await(economy.wallets().wallet(B)).isEmpty(), "the refused transfer created no wallet");
         assertEquals(0, count("SELECT count(*) FROM ledger_entries"));
     }
 
     @Test
-    void aPositiveStartingBalanceIsPaidOnBothPaths() throws Exception {
+    void aPositiveStartingBalanceIsPaidAtLoginAndCanThenBeSpent() throws Exception {
         EconomyServices economy = openWithPlayers(GRANT);
 
         login(economy.loginParticipant(), A);
+        login(economy.loginParticipant(), B);
         assertInstanceOf(WalletResult.Applied.class,
                 await(economy.wallets().sink(TransactionId.of("s1"), B, Money.ofMinor(GRANT), PAY)));
 

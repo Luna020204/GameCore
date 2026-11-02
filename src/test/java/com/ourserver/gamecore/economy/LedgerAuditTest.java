@@ -160,6 +160,7 @@ class LedgerAuditTest {
     @Test
     void reusingExistingWalletsPasses() throws Exception {
         WalletProvisioner provisioner = new WalletProvisioner(new EconomySettings(GRANT));
+        db.login(provisioner, A, B);
         WalletService service = new WalletService(db.database, provisioner, CLOCK);
         applied(service.transfer(TransactionId.of("t1"), A, B, Money.ofMinor(100), PAY));
         for (int i = 0; i < 3; i++) {
@@ -351,8 +352,11 @@ class LedgerAuditTest {
         return await(new LedgerAudit(db.database).run());
     }
 
-    private WalletService service(long startingBalanceMinor) {
-        return new WalletService(db.database, new WalletProvisioner(new EconomySettings(startingBalanceMinor)), CLOCK);
+    // The three players have logged in with this starting balance, so they all have wallets.
+    private WalletService service(long startingBalanceMinor) throws Exception {
+        WalletProvisioner provisioner = new WalletProvisioner(new EconomySettings(startingBalanceMinor));
+        db.login(provisioner, A, B, C);
+        return new WalletService(db.database, provisioner, CLOCK);
     }
 
     private static void applied(CompletableFuture<WalletResult> result) throws Exception {

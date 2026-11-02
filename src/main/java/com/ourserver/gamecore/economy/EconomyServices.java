@@ -9,9 +9,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 /**
- * The economy's runtime objects, built once when GameCore starts. One wallet provisioner is shared
- * by the wallet service and the login participant, so a wallet is created and granted the same
- * way whichever of them needs it first.
+ * The economy's runtime objects, built once when GameCore starts. One wallet provisioner is shared:
+ * the login participant creates wallets and pays the initial grant through it, and the wallet
+ * service only reads existing wallets through it.
  *
  * <p>Only {@link WalletService} and the {@link LoginParticipant} interface are handed out; the
  * provisioner, the participant's class and the repositories stay inside this package.
