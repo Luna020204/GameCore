@@ -3,6 +3,7 @@ package com.ourserver.gamecore.identity;
 import com.ourserver.gamecore.database.DatabaseManager;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,21 +21,37 @@ public final class PlayerAccountService {
     private final DatabaseManager database;
     private final PlayerRepository players;
     private final Clock clock;
+    private final List<LoginParticipant> participants;
 
     public PlayerAccountService(DatabaseManager database, Clock clock) {
-        this(database, new SqlitePlayerRepository(), clock);
+        this(database, clock, List.of());
+    }
+
+    /**
+     * @param participants called in this order for every login, in its transaction; copied here
+     * @throws NullPointerException if the list or an element is null
+     */
+    public PlayerAccountService(DatabaseManager database, Clock clock, List<LoginParticipant> participants) {
+        this(database, new SqlitePlayerRepository(), clock, participants);
     }
 
     PlayerAccountService(DatabaseManager database, PlayerRepository players, Clock clock) {
+        this(database, players, clock, List.of());
+    }
+
+    private PlayerAccountService(DatabaseManager database, PlayerRepository players, Clock clock,
+                                 List<LoginParticipant> participants) {
         this.database = Objects.requireNonNull(database, "database");
         this.players = Objects.requireNonNull(players, "players");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.participants = List.copyOf(Objects.requireNonNull(participants, "participants"));
     }
 
     /**
      * Records a login: creates the account on the first one, otherwise updates the name and
      * {@code lastSeenAt}. The login time is taken now, when this is called, not when the
-     * database gets to the work. Insert, update and read run in one transaction.
+     * database gets to the work. Insert, update, read and every {@link LoginParticipant} run in one
+     * transaction: if a participant throws, nothing of this login is stored and the future fails.
      *
      * <p>Cancelling the returned future only stops waiting: the database work still runs.
      *
@@ -60,11 +77,15 @@ public final class PlayerAccountService {
         }
         long seenAt = clock.millis();
         CompletableFuture<LoginRecord> work = database.inTransaction(connection -> {
-            if (players.insertIfAbsent(connection, PlayerAccount.firstSeen(id, name, seenAt))) {
-                return new LoginRecord(players.find(connection, id).orElseThrow(), true);
+            boolean newAccount = players.insertIfAbsent(connection, PlayerAccount.firstSeen(id, name, seenAt));
+            if (!newAccount) {
+                players.recordSeen(connection, id, name, seenAt);
             }
-            players.recordSeen(connection, id, name, seenAt);
-            return new LoginRecord(players.find(connection, id).orElseThrow(), false);
+            LoginRecord record = new LoginRecord(players.find(connection, id).orElseThrow(), newAccount);
+            for (LoginParticipant participant : participants) {
+                participant.onLogin(connection, record.account(), record.newAccount());
+            }
+            return record;
         });
         return new LoginWork(work.copy(), work);
     }

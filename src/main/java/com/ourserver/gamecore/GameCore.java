@@ -8,6 +8,7 @@ import com.ourserver.gamecore.common.item.TestCustomItems;
 import com.ourserver.gamecore.compression.CompressionItems;
 import com.ourserver.gamecore.compression.CompressionModule;
 import com.ourserver.gamecore.database.DatabaseException;
+import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.identity.PlayerAccountService;
 import com.ourserver.gamecore.identity.PlayerLoginListener;
 import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
@@ -117,7 +118,16 @@ public final class GameCore extends JavaPlugin {
         return services.accounts();
     }
 
-    // Blocks the main thread until the database is open and migrated, or the startup timeout passes.
+    /** Wallet balances and transactions. Only available while the plugin is enabled. */
+    public WalletService wallets() {
+        if (services == null) {
+            throw new IllegalStateException("GameCore is not enabled");
+        }
+        return services.wallets();
+    }
+
+    // Blocks the main thread until the database is open and migrated and the ledger types are checked,
+    // or a startup timeout passes; each of the two steps has the full timeout.
     private boolean startServices() {
         try {
             services = GameCoreServices.start(getDataFolder().toPath(), getConfig(), getLogger(), Clock.systemUTC());

@@ -156,15 +156,18 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 ## 플레이어 계정 (GC-003)
 
-플레이어가 접속하면 월드에 들어오기 전에 Minecraft UUID로 계정을 만들거나 갱신합니다(DB 버전 1의 `players` 테이블). 닉네임이 바뀌어도 같은 계정입니다. 개발자용 설명과 권한 검사(PermissionService) 사용법은 [docs/identity.md](docs/identity.md)에 있습니다.
+플레이어가 접속하면 월드에 들어오기 전, 구성 단계에서 Minecraft UUID로 계정을 만들거나 갱신하고 지갑이 없으면 만듭니다(`players`, `wallets` 테이블). 계정, 지갑, 초기 지급은 한 트랜잭션입니다. 닉네임이 바뀌어도 같은 계정입니다. 개발자용 설명과 권한 검사(PermissionService) 사용법은 [docs/identity.md](docs/identity.md), 지갑과 초기 지급은 [docs/economy.md](docs/economy.md)에 있습니다.
 
 | 키 | 기본값 | 허용 범위 | 설명 |
 |---|---|---|---|
 | `identity.login-timeout-seconds` | `5` | 정수 1~30 | 접속하는 플레이어가 계정 기록을 기다리는 최대 시간 |
+| `economy.starting-balance-minor` | `0` | 정수 0~10^15 | 지갑을 새로 만들 때 한 번 지급하는 금액(100 minor = 1 coin). 바꿔도 이미 있는 지갑에는 소급하지 않습니다 |
 
-기존 `config.yml`에 이 키가 없으면 기본값 5초를 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
+기존 `config.yml`에 이 키가 없으면 기본값(5초, 0 minor)을 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
 
-계정을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
+**초기 지급을 0보다 크게 올리기 전에** [docs/economy.md](docs/economy.md#로그인-연동-pr3b)의 D16 항목을 확인하세요. 아직 결정되지 않은 정책이 있습니다.
+
+계정이나 지갑을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
 
 | 로그에 보이는 원인 | 의미 |
 |---|---|
@@ -174,7 +177,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 이미 접속한 플레이어는 DB에 문제가 생겨도 내보내지 않습니다. 새 플레이어는 `New player account: <이름> (<UUID>)`가 INFO로 남습니다.
 
-**화이트리스트로 거부되는 플레이어도 계정이 기록됩니다.** GameCore의 계정 기록이 서버의 화이트리스트 검사보다 먼저 실행되기 때문입니다(Paper에서 확인). 밴도 같은 순서로 검사되므로 같을 것으로 예상하지만, 테스트하지는 않았습니다. 그래서 `New player account` 로그나 `players` 행이 있어도 실제로 서버에 들어왔다는 뜻은 아닙니다. 자세한 내용은 [docs/identity.md](docs/identity.md#알려진-한계)에 있습니다.
+**계정은 서버의 1차 접속 심사(밴, 화이트리스트, 정원)를 통과한 뒤에 기록됩니다.** 이 순서는 Paper 26.3-205의 서버 코드에서 확인한 것이고, 거부되는 접속을 실제 서버에서 시험하지는 않았습니다. 예전 버전(GC-003)에서 거부된 시도로 생긴 계정은 그대로 남아 있습니다. 또한 계정 기록 뒤에도 재검사나 연결 종료로 입장하지 못할 수 있어서, `New player account` 로그나 `players`·`wallets` 행이 있어도 실제로 서버에 들어왔다는 뜻은 아닙니다. 자세한 내용은 [docs/identity.md](docs/identity.md#알려진-한계)에 있습니다.
 
 ## 패키지 구조
 

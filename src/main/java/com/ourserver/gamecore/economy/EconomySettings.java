@@ -5,7 +5,7 @@ import java.math.BigInteger;
 /**
  * Validated economy settings from {@code config.yml}.
  *
- * <p>Not read at startup yet; GameCore starts reading it when wallets are wired in.
+ * <p>Read once when GameCore starts, before the database is opened.
  *
  * @param startingBalanceMinor what a newly created wallet is granted, in minor units
  *                             ({@value Money#MINOR_PER_COIN} minor = 1 coin), 0 to {@value Money#MAX_MINOR}

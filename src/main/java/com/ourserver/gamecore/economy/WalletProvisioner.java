@@ -16,8 +16,6 @@ import java.util.UUID;
  *
  * <p>The grant is paid only by the call that created the wallet. A wallet that already exists is
  * returned as it is, so changing the starting balance later never pays existing wallets.
- *
- * <p>Not wired into startup or logins yet.
  */
 final class WalletProvisioner implements WalletProvisioning {
 

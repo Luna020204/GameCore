@@ -7,8 +7,8 @@ import java.util.UUID;
 
 /**
  * A ledger entry about to be written. It takes a {@link LedgerEntryType}, never a free code, and is
- * package-private: the wallet service is the only writer, so it can only write the types this
- * version supports.
+ * package-private: the wallet service and the provisioner behind it are the only writers, so they
+ * can only write the types this version supports.
  *
  * @param transactionId    the transaction's ID
  * @param type             a supported type; the sides must match it

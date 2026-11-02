@@ -15,8 +15,8 @@ import java.util.logging.Logger;
  * Starts the database for the plugin: opens it and applies migrations, all within one
  * startup deadline. The caller, normally the server's main thread, waits for the result.
  *
- * <p>This is the only place where the main thread waits for database work, and only during
- * startup, before any player can join.
+ * <p>The main thread waits for database work only here and for the ledger type check that follows
+ * in GameCoreServices, both before any player can join, and for closing the database on shutdown.
  */
 public final class DatabaseBootstrap {
 

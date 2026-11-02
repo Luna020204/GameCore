@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link WalletLoginParticipant} inside a transaction shaped like the login record: the account is
- * written, then the participant runs on the same connection. The login flow itself does not call
- * participants yet, so this is not an end-to-end login test.
+ * written, then the participant runs on the same connection. The whole login path is in
+ * GameCoreEconomyLoginTest.
  */
 class WalletLoginParticipantTest {
 
