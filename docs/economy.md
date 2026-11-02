@@ -2,12 +2,12 @@
 
 GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는 거래 원장(`ledger_entries`)으로 관리합니다. 모든 잔액 변경은 `WalletService`를 거치며, 지갑 갱신과 원장 기록이 한 트랜잭션에서 함께 이루어집니다.
 
-> 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2), economy 구성 요소와 감사(PR3A), GameCore 시작과 로그인 연결(PR3B)까지 들어 있습니다. 각 절에 담당 PR을 표시했습니다. 플레이어가 쓰는 명령이나 거래 기능은 아직 없습니다.
+> 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2), economy 구성 요소와 감사(PR3A), GameCore 시작과 로그인 연결(PR3B)까지 들어 있습니다. 각 절에 담당 PR을 표시했습니다. 플레이어가 쓰는 명령은 잔액 조회([`/balance`](#잔액-조회-명령-balance-bal-ms-62))뿐이고, 거래 기능은 아직 없습니다.
 
 ## 현재 상태와 배포 주의 (PR3B 기준)
 
 - **연결된 것:** `GameCoreServices`가 시작할 때 `economy.starting-balance-minor`를 읽고, `EconomyServices`를 만들고, 원장 유형 검사를 기다립니다. `PlayerAccountService`는 로그인 트랜잭션에서 로그인 참여자를 호출합니다. `GameCore.wallets()`로 `WalletService`를 얻을 수 있습니다.
-- **서버에서 지금 일어나는 것:** 플레이어가 접속하면 지갑이 만들어지고, 초기 잔액이 0보다 크면 지급됩니다(기본값 0). `WalletService`를 호출하는 운영 코드는 아직 없으므로, 그 밖의 거래는 일어나지 않습니다.
+- **서버에서 지금 일어나는 것:** 플레이어가 접속하면 지갑이 만들어지고, 초기 잔액이 0보다 크면 지급됩니다(기본값 0). 운영 코드에서 `WalletService`를 부르는 곳은 `/balance`의 조회(`wallet`)뿐이어서, 그 밖의 거래는 일어나지 않습니다.
 - **시작 시 검사:** 설정이 잘못되면 DB를 열기 전에, 원장 유형이 이 버전과 맞지 않거나 검사가 제한 시간(`database.startup-timeout-seconds`, 열기·마이그레이션과 별도로 한 번 더) 안에 끝나지 않으면 DB를 닫고 GameCore를 비활성화합니다.
 - **실패한 거래는 아무것도 남기지 않습니다.** 거절되거나 실패한 거래는 그 트랜잭션에서 새로 만든 지갑과 초기 지급(MINT)까지 함께 롤백됩니다.
 - **커밋 결과가 불명확할 때(`CommitOutcomeUnknownException`, 시간 초과 등):** **새 Transaction ID를 만들지 마세요.** 원래 ID로 `findTransaction(id)`를 확인하고, 없으면 **같은 ID와 같은 내용**으로 다시 요청합니다. `CommitOutcomeUnknownException`이면 매니저가 FAILED가 되므로 서버를 재시작한 뒤에 확인합니다. 새 ID로 보내면 같은 거래가 두 번 반영될 수 있습니다.
@@ -197,7 +197,35 @@ WalletService wallets = economy.wallets();
 **⚠️ D16: 결정되지 않은 정책 충돌**
 - 로그인 경로는 서버의 1차 접속 심사를 통과한 플레이어에게 지급합니다(Policy A). 반면 `WalletService`는 `players`에 계정만 있으면 지갑과 초기 지급을 만들고, 접속 자격은 보지 않습니다(설계 Rev.4의 D16: 오프라인 수령자 지급).
 - 그래서 GC-003 때 화이트리스트나 밴으로 거부되면서 계정이 남은 UUID도 거래 상대가 되면 지급받을 수 있습니다.
-- `WalletService`를 호출하는 운영 코드가 없고 기본값이 0이어서 지금은 영향이 없습니다. **결정 전까지는 초기 잔액을 0보다 크게 올리거나 `WalletService`를 플레이어 거래 기능에 연결하지 마세요.**
+- 지갑을 만들거나 잔액을 바꾸는 `WalletService` 메서드(`mint`, `sink`, `transfer`)를 호출하는 운영 코드가 없고 기본값이 0이어서 지금은 영향이 없습니다. `/balance`는 조회만 하므로 이 충돌과 무관합니다. **결정 전까지는 초기 잔액을 0보다 크게 올리거나 `WalletService`를 플레이어 거래 기능에 연결하지 마세요.**
+
+## 잔액 조회 명령: `/balance`, `/bal` (MS-62)
+
+플레이어가 자기 지갑 잔액을 봅니다. 인자는 없고, 다른 플레이어의 잔액은 볼 수 없습니다. `BalanceCommand`(`gamecore.command`)가 `LifecycleEvents.COMMANDS`로 등록하며, `plugin.yml`의 `commands`는 쓰지 않습니다.
+
+- **권한:** `gamecore.balance`, 기본값 `true`. 명령 트리와 실행 시점에 모두 검사합니다.
+- **표시:** `Money.format()`을 그대로 씁니다. 100 minor = 1 coin입니다. 예: `Your balance: 12.34 coins`.
+- **읽기 전용:** `WalletService.wallet(UUID)`만 부릅니다. 지갑, 초기 지급(MINT), 원장, 타임스탬프 중 어느 것도 바뀌지 않습니다.
+- **대상:** `CommandSourceStack.getSender()`로 정합니다. `getExecutor()`는 쓰지 않으므로 `/execute as <다른 플레이어> run balance`도 명령을 친 사람의 잔액을 보여 줍니다. 콘솔과 커맨드 블록은 executor를 지정해도 거부합니다(`Only players can use this command.`).
+- **별칭:** Paper에서 별칭은 다른 명령을 덮어쓰지 않습니다. `/bal`이 이미 있으면 WARNING을 남기고, `/balance`와 `/gamecore:bal`로 쓸 수 있습니다. 반대로 `/balance`는 같은 이름의 다른 명령을 덮어씁니다.
+
+조회는 DB 스레드에서 이루어지고, 명령은 바로 돌아옵니다. 응답은 스케줄러로 메인 스레드에 넘겨서 보냅니다.
+
+**진행 중 조회는 플레이어(UUID)당 1개입니다.** 앞선 조회가 끝나기 전에 다시 실행하면 DB 작업을 추가하지 않고 `Still checking your balance.`만 보여 줍니다. 그래서 반복 실행해도 로그인과 거래가 함께 쓰는 DB 대기열이 늘지 않습니다. 쿨다운은 없어서, 조회가 끝나면 바로 다시 실행할 수 있습니다. 조회가 실패하거나 응답을 보내지 못해도 제한은 풀립니다.
+
+| 상황 | 플레이어가 보는 것 | 서버 로그 |
+|---|---|---|
+| 지갑 있음 | `Your balance: <금액> coins` | 없음 |
+| 지갑 없음(0으로 표시하지 않음) | `You don't have a wallet yet.` | 없음 |
+| DB 오류, DB 닫힘, FAILED | `Could not read your balance. Please try again in a moment.` | 원인과 UUID를 WARNING으로 |
+| 앞선 조회가 아직 진행 중 | `Still checking your balance.` | 없음 |
+| 조회 중 로그아웃(재접속해도 동일) | 없음 | 없음 |
+| 플러그인 비활성화 | 없음. 비활성화된 뒤에는 명령도 실행되지 않음 | 없음 |
+| 스케줄러가 응답을 거부(종료 중) | 없음 | 원인과 UUID를 WARNING으로 |
+
+**로그인 세션이 끝난 요청의 결과는 버립니다.** 조회 중 로그아웃하면 같은 UUID로 다시 접속해도 이전 결과(오류 포함)를 보내지 않으며, 재접속한 뒤에는 `/balance`를 새로 실행할 수 있습니다. 요청은 자신을 보낸 `Player` 객체를 약한 참조로만 기억해 세션을 구분하고, 응답 직전과 `PlayerQuitEvent`에서 비교합니다. 그래서 이전 세션의 이벤트나 뒤늦은 결과가 새 세션의 요청을 지우지 않습니다.
+
+**실제 서버에서 시험하지 않은 것:** 자동 테스트는 실제 Brigadier와 `WalletService`, 임시 SQLite를 쓰지만 Paper의 플러그인, 서버, 스케줄러, 발신자, 퇴장 이벤트 발생은 가짜입니다. 명령과 리스너 등록, `/execute` 아래의 실제 발신자, 비활성화 중 스케줄러의 거부, 재접속과 리스폰 중의 실제 응답은 실제 서버에서 확인해야 합니다.
 
 ## 정합성 감사 (PR3)
 

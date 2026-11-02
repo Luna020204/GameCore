@@ -9,3 +9,6 @@ permissions:
   gamecore.admin:
     description: GameCore admin commands, including the development-only item test commands
     default: op
+  gamecore.balance:
+    description: Allows players to view their own wallet balance
+    default: true
