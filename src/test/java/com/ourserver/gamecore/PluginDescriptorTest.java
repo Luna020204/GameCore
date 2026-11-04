@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.command.BalanceCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,5 +63,21 @@ class PluginDescriptorTest {
     @Test
     void apiVersionIsSet() {
         assertNotNull(descriptor.getString("api-version"));
+    }
+
+    @Test
+    void everyPlayerMayViewTheirOwnBalanceByDefault() {
+        assertEquals("true", descriptor.getString("permissions." + BalanceCommand.PERMISSION + ".default"));
+        assertNotNull(descriptor.getString("permissions." + BalanceCommand.PERMISSION + ".description"));
+    }
+
+    @Test
+    void theAdminPermissionStaysOpOnly() {
+        assertEquals("op", descriptor.getString("permissions.gamecore.admin.default"));
+    }
+
+    @Test
+    void commandsAreRegisteredInCodeNotInTheDescriptor() {
+        assertFalse(descriptor.contains("commands"));
     }
 }

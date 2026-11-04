@@ -10,11 +10,102 @@ import java.util.List;
  */
 public final class Migrations {
 
+    private static final String HEX = "[0-9a-f]";
+
+    // A UUID in the form UUID.toString() writes: 8-4-4-4-12 lowercase hex digits. GLOB is
+    // case-sensitive and matches the whole value, so this also fixes the length at 36.
+    // Any UUID version and variant is accepted.
+    private static final String UUID_PATTERN = HEX.repeat(8) + "-" + HEX.repeat(4) + "-" + HEX.repeat(4)
+            + "-" + HEX.repeat(4) + "-" + HEX.repeat(12);
+
+    /** GC-003 (MS-10): player accounts keyed by UUID. */
+    static final Migration V1_PLAYERS = Migration.ofStatements(1, "Create players table",
+            "CREATE TABLE players ("
+                    + " player_uuid TEXT NOT NULL PRIMARY KEY,"
+                    + " last_known_name TEXT NOT NULL,"
+                    + " first_seen_at INTEGER NOT NULL,"
+                    + " last_seen_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(player_uuid) = 'text' AND player_uuid GLOB '" + UUID_PATTERN + "'),"
+                    + " CHECK (typeof(last_known_name) = 'text'"
+                    + " AND length(last_known_name) BETWEEN 1 AND 64 AND trim(last_known_name) <> ''),"
+                    + " CHECK (typeof(first_seen_at) = 'integer' AND typeof(last_seen_at) = 'integer'),"
+                    + " CHECK (last_seen_at >= first_seen_at)"
+                    + ")");
+
+    // Largest amount or balance in minor units. It must equal economy.Money.MAX_MINOR; this package
+    // cannot depend on economy, so a test in economy checks the two stay equal.
+    static final long MAX_MINOR = 1_000_000_000_000_000L;
+
+    private static final String RAISE_IMMUTABLE = " BEGIN SELECT RAISE(ABORT, 'ledger entries are immutable'); END";
+    private static final String RAISE_TYPES_IMMUTABLE =
+            " BEGIN SELECT RAISE(ABORT, 'ledger entry types are immutable'); END";
+
+    /**
+     * GC-201 (MS-12): wallets and the append-only ledger, in one migration so both appear together.
+     *
+     * <p>Which sides an entry type has is data in {@code ledger_entry_types}, checked by a trigger,
+     * so a later migration can add a type with one INSERT instead of rebuilding a table. Types,
+     * like ledger entries, can never be changed or deleted, so the meaning of stored entries never
+     * changes.
+     */
+    static final Migration V2_WALLETS_AND_LEDGER = Migration.ofStatements(2, "Create wallets and ledger",
+            "CREATE TABLE ledger_entry_types ("
+                    + " type TEXT NOT NULL PRIMARY KEY,"
+                    + " has_from INTEGER NOT NULL,"
+                    + " has_to INTEGER NOT NULL,"
+                    + " CHECK (typeof(type) = 'text' AND length(type) BETWEEN 1 AND 32 AND type NOT GLOB '*[^A-Z_]*'),"
+                    + " CHECK (has_from IN (0, 1) AND has_to IN (0, 1) AND (has_from = 1 OR has_to = 1))"
+                    + ")",
+            "INSERT INTO ledger_entry_types (type, has_from, has_to) VALUES ('MINT', 0, 1), ('SINK', 1, 0), ('TRANSFER', 1, 1)",
+            "CREATE TRIGGER ledger_entry_types_no_update BEFORE UPDATE ON ledger_entry_types" + RAISE_TYPES_IMMUTABLE,
+            "CREATE TRIGGER ledger_entry_types_no_delete BEFORE DELETE ON ledger_entry_types" + RAISE_TYPES_IMMUTABLE,
+            "CREATE TABLE wallets ("
+                    + " player_uuid TEXT NOT NULL PRIMARY KEY REFERENCES players(player_uuid),"
+                    + " balance_minor INTEGER NOT NULL,"
+                    + " created_at INTEGER NOT NULL,"
+                    + " updated_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(player_uuid) = 'text' AND player_uuid GLOB '" + UUID_PATTERN + "'),"
+                    + " CHECK (typeof(balance_minor) = 'integer' AND balance_minor BETWEEN 0 AND " + MAX_MINOR + "),"
+                    + " CHECK (typeof(created_at) = 'integer' AND typeof(updated_at) = 'integer'"
+                    + " AND updated_at >= created_at)"
+                    + ")",
+            "CREATE TABLE ledger_entries ("
+                    + " entry_id INTEGER PRIMARY KEY,"
+                    + " transaction_id TEXT NOT NULL UNIQUE,"
+                    + " type TEXT NOT NULL REFERENCES ledger_entry_types(type),"
+                    + " from_uuid TEXT REFERENCES wallets(player_uuid),"
+                    + " to_uuid TEXT REFERENCES wallets(player_uuid),"
+                    + " amount_minor INTEGER NOT NULL,"
+                    + " reason TEXT NOT NULL,"
+                    + " from_balance_after INTEGER,"
+                    + " to_balance_after INTEGER,"
+                    + " created_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(amount_minor) = 'integer' AND amount_minor BETWEEN 1 AND " + MAX_MINOR + "),"
+                    + " CHECK (from_uuid IS NOT NULL OR to_uuid IS NOT NULL),"
+                    + " CHECK (from_uuid IS NULL OR to_uuid IS NULL OR from_uuid <> to_uuid),"
+                    + " CHECK ((from_uuid IS NULL) = (from_balance_after IS NULL)),"
+                    + " CHECK ((to_uuid IS NULL) = (to_balance_after IS NULL)),"
+                    + " CHECK (from_balance_after IS NULL OR (typeof(from_balance_after) = 'integer'"
+                    + " AND from_balance_after BETWEEN 0 AND " + MAX_MINOR + ")),"
+                    + " CHECK (to_balance_after IS NULL OR (typeof(to_balance_after) = 'integer'"
+                    + " AND to_balance_after BETWEEN 0 AND " + MAX_MINOR + ")),"
+                    + " CHECK (typeof(transaction_id) = 'text' AND length(transaction_id) BETWEEN 1 AND 64),"
+                    + " CHECK (typeof(reason) = 'text' AND length(reason) BETWEEN 1 AND 64),"
+                    + " CHECK (typeof(created_at) = 'integer')"
+                    + ")",
+            "CREATE INDEX ledger_entries_from ON ledger_entries(from_uuid)",
+            "CREATE INDEX ledger_entries_to ON ledger_entries(to_uuid)",
+            "CREATE TRIGGER ledger_entries_shape BEFORE INSERT ON ledger_entries"
+                    + " WHEN NOT EXISTS (SELECT 1 FROM ledger_entry_types t WHERE t.type = NEW.type"
+                    + " AND t.has_from = (NEW.from_uuid IS NOT NULL) AND t.has_to = (NEW.to_uuid IS NOT NULL))"
+                    + " BEGIN SELECT RAISE(ABORT, 'ledger entry does not match its type'); END",
+            "CREATE TRIGGER ledger_entries_no_update BEFORE UPDATE ON ledger_entries" + RAISE_IMMUTABLE,
+            "CREATE TRIGGER ledger_entries_no_delete BEFORE DELETE ON ledger_entries" + RAISE_IMMUTABLE);
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
-        // GC-002 provides the migration system only. GC-003 adds the players table as V1.
-        return List.of();
+        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER);
     }
 }

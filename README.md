@@ -124,7 +124,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | `database.startup-timeout-seconds` | `30` | 정수 1~300 | DB 열기와 마이그레이션 전체에 주는 시간 |
 | `database.shutdown-timeout-seconds` | `10` | 정수 1~60 | 종료 시 남은 DB 작업을 끝내고 파일을 닫는 시간 |
 
-값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid database settings in config.yml: ...` 오류를 남기고 비활성화됩니다.
+값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid settings in config.yml: ...` 오류를 남기고 비활성화됩니다. 이 경우 DB 파일은 열지 않습니다.
 
 ### 시작과 종료
 
@@ -154,6 +154,43 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 3. 백업한 파일을 모두 `plugins/GameCore/`에 넣습니다. 백업에 `-wal`, `-shm`이 없었다면 `.db` 파일만 넣습니다. 다른 시점의 `-wal` 파일을 섞으면 안 됩니다.
 4. 서버를 시작하고 로그에서 `Database ready at schema version N`을 확인합니다.
 
+## 플레이어 계정 (GC-003)
+
+플레이어가 접속하면 월드에 들어오기 전, 구성 단계에서 Minecraft UUID로 계정을 만들거나 갱신하고 지갑이 없으면 만듭니다(`players`, `wallets` 테이블). 계정, 지갑, 초기 지급은 한 트랜잭션입니다. 닉네임이 바뀌어도 같은 계정입니다. 개발자용 설명과 권한 검사(PermissionService) 사용법은 [docs/identity.md](docs/identity.md), 지갑과 초기 지급은 [docs/economy.md](docs/economy.md)에 있습니다.
+
+| 키 | 기본값 | 허용 범위 | 설명 |
+|---|---|---|---|
+| `identity.login-timeout-seconds` | `5` | 정수 1~30 | 접속하는 플레이어가 계정 기록을 기다리는 최대 시간 |
+| `economy.starting-balance-minor` | `0` | 정수 0~10^15 | 지갑을 새로 만들 때 한 번 지급하는 금액(100 minor = 1 coin). 바꿔도 이미 있는 지갑에는 소급하지 않습니다 |
+
+기존 `config.yml`에 이 키가 없으면 기본값(5초, 0 minor)을 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
+
+**초기 지급을 0보다 크게 올리기 전에** [docs/economy.md](docs/economy.md#로그인-연동-pr3b)의 D16 항목을 확인하세요. 아직 결정되지 않은 정책이 있습니다.
+
+계정이나 지갑을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
+
+| 로그에 보이는 원인 | 의미 |
+|---|---|
+| `did not finish within 5s` | DB가 제한 시간 안에 응답하지 않음. 그 작업은 취소되지 않아 나중에 기록될 수 있음 |
+| `32 account records are already waiting for the database` | DB가 밀려 있어 새 로그인을 바로 거부함 |
+| `the account could not be recorded` | DB 오류, 종료 중, 또는 FAILED 상태 |
+
+이미 접속한 플레이어는 DB에 문제가 생겨도 내보내지 않습니다. 새 플레이어는 `New player account: <이름> (<UUID>)`가 INFO로 남습니다.
+
+**계정은 서버의 1차 접속 심사(밴, 화이트리스트, 정원)를 통과한 뒤에 기록됩니다.** 이 순서는 Paper 26.3-205의 서버 코드에서 확인한 것이고, 거부되는 접속을 실제 서버에서 시험하지는 않았습니다. 예전 버전(GC-003)에서 거부된 시도로 생긴 계정은 그대로 남아 있습니다. 또한 계정 기록 뒤에도 재검사나 연결 종료로 입장하지 못할 수 있어서, `New player account` 로그나 `players`·`wallets` 행이 있어도 실제로 서버에 들어왔다는 뜻은 아닙니다. 자세한 내용은 [docs/identity.md](docs/identity.md#알려진-한계)에 있습니다.
+
+## 잔액 조회 명령어
+
+| 명령어 | 동작 |
+|---|---|
+| `/balance`, `/bal` | 자기 지갑 잔액을 보여 줍니다. 예: `Your balance: 12.34 coins`(100 minor = 1 coin) |
+
+- `gamecore.balance` 권한이 필요하고 기본값은 모든 플레이어 허용입니다. 다른 플레이어의 잔액은 볼 수 없고, 콘솔과 커맨드 블록에서는 쓸 수 없습니다.
+- 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
+- DB 오류 때는 `Could not read your balance. Please try again in a moment.`가 보이고 서버 로그에 WARNING이 남습니다. 잔액을 0으로 표시하지 않습니다.
+
+아직 잔액을 바꾸는 플레이어 명령은 없습니다. 초기 지급 대상에 관한 D16 정책도 아직 결정되지 않았습니다([docs/economy.md](docs/economy.md#로그인-연동-pr3b)). 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
@@ -165,6 +202,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | `identity` | 플레이어 UUID 계정, 허가/거부 판정 |
 | `claims` | 직사각형 Claim, 기간, 역할, 보호, 만료 |
 | `economy` | 지갑, 거래 원장, 동적 시장 |
+| `command` | 플레이어 명령어 |
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
 | `industry` | 고급 산업 장치(첫 베타 제외) |

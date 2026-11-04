@@ -18,7 +18,7 @@ GameCore의 모든 영구 데이터(플레이어 계정, 지갑과 원장, 이�
 ## 스레드 모델: `GameCore-DB` 하나
 
 - SQLite 연결은 **하나**이고, 그 연결은 전용 단일 스레드 `GameCore-DB`만 사용합니다. 작업은 들어온 순서대로 하나씩 실행되므로 두 작업이 연결을 동시에 쓰는 일이 없습니다.
-- **서버 메인 스레드는 DB 결과를 기다리지 않습니다.** 예외는 플러그인 시작 시 `DatabaseBootstrap`뿐입니다(플레이어 접속 전, 마감 시각 있음).
+- **서버 메인 스레드는 DB 결과를 기다리지 않습니다.** 예외는 플러그인 시작 시 `DatabaseBootstrap`과 그 뒤의 원장 유형 검사(플레이어 접속 전, 각각 `startup-timeout-seconds` 제한이 있어 합쳐서 최대 2배), 그리고 종료 시의 `close`(`shutdown-timeout-seconds` 제한)입니다.
 - 작업 안에서는 **Paper API를 호출하지 않습니다.** 결과를 받은 뒤 서버 스케줄러로 메인 스레드에 돌아가 게임 상태를 바꿉니다.
 
 ```java
@@ -150,7 +150,7 @@ database.inTransaction(connection -> {
 
 ## 마이그레이션
 
-- 스키마 변경은 `Migrations.all()`에 **버전 순서대로 추가**합니다. 버전은 1부터 하나씩 늘립니다. GC-002의 목록은 비어 있고, GC-003의 `players`가 V1이 됩니다.
+- 스키마 변경은 `Migrations.all()`에 **버전 순서대로 추가**합니다. 버전은 1부터 하나씩 늘립니다. 현재 목록: V1 `players`(GC-003, [docs/identity.md](identity.md#players-테이블-v1)), V2 `ledger_entry_types`·`wallets`·`ledger_entries`(GC-201, [docs/economy.md](economy.md#스키마와-마이그레이션)). 다음 마이그레이션은 V3입니다.
 - 고정 DDL은 `Migration.ofStatements(version, description, "SQL", ...)`을 씁니다. **각 문자열은 만드는 시점에 [SQL 규칙](#sql-규칙)으로 검사**되며, 위반하면 `IllegalArgumentException`이 납니다. 데이터 이전처럼 코드가 필요하면 `new Migration(version, description, connection -> …)`을 쓰고, 본문은 보호된 연결을 받습니다.
 - **배포한 마이그레이션은 수정·삭제하지 않습니다.** 고칠 것이 있으면 새 버전을 추가합니다. 기록된 설명이 코드와 다르면 시작을 거부합니다.
 - 적용된 버전은 `schema_version`(`version INTEGER NOT NULL PRIMARY KEY`, `description TEXT NOT NULL`, `applied_at INTEGER NOT NULL`, UTC ms)에 기록되고 다시 실행되지 않습니다.
@@ -182,6 +182,6 @@ database.inTransaction(connection -> {
 
 | Story | 결정할 것 |
 |---|---|
-| GC-003 (MS-10) `players` | UUID 저장 형식, 닉네임 저장·대소문자·중복 규칙, 인덱스, 첫 접속·재접속·오프라인 조회 처리 |
+| GC-003 (MS-10) `players` | 결정됨: [docs/identity.md](identity.md) |
 | GC-201 (MS-12) `wallets`, `ledger_entries` | 금액의 정수 최소 단위(`*_minor`), Transaction ID 멱등성과 UNIQUE 제약, 원장 행 불변, 잔액·원장 동일 트랜잭션, 시간 초과 후 결과 재확인 절차 |
 | Claim, Market 등 | 각 도메인의 테이블·제약·보존 기간 |

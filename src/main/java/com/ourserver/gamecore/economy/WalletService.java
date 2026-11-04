@@ -1,0 +1,221 @@
+package com.ourserver.gamecore.economy;
+
+import com.ourserver.gamecore.database.DatabaseManager;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+/**
+ * Changes and reads wallet balances. Every balance change is one database transaction that
+ * updates the wallets and writes one ledger entry together, or changes nothing.
+ *
+ * <p>Results and failures:
+ * <ul>
+ *   <li>{@link WalletResult.Applied}: this call changed the balances.</li>
+ *   <li>{@link WalletResult.AlreadyApplied}: an earlier request with the same transaction ID and
+ *       the same type, wallets, amount and reason did it; nothing changed now.</li>
+ *   <li>{@link WalletResult.Rejected}: a well-formed request that cannot be done; nothing changed,
+ *       not even a wallet or initial grant this transaction had created.</li>
+ *   <li>A failed future: a null argument ({@link NullPointerException}, nothing queued), or a
+ *       database failure. A database failure does not prove nothing was applied: look the
+ *       transaction ID up with {@link #findTransaction}, or repeat the same request with the same
+ *       ID, which is applied at most once.</li>
+ * </ul>
+ *
+ * <p>Every method returns at once and completes its future on the database thread. Nothing here
+ * calls the Paper API; callers switch to the main thread before changing game state. Cancelling a
+ * returned future only stops waiting: the database work still runs.
+ */
+public final class WalletService {
+
+    private final DatabaseManager database;
+    private final WalletProvisioning provisioning;
+    private final WalletRepository wallets;
+    private final LedgerRepository ledger;
+    private final Clock clock;
+
+    WalletService(DatabaseManager database, WalletProvisioning provisioning, Clock clock) {
+        this(database, provisioning, new SqliteWalletRepository(), new SqliteLedgerRepository(), clock);
+    }
+
+    WalletService(DatabaseManager database, WalletProvisioning provisioning, WalletRepository wallets,
+                  LedgerRepository ledger, Clock clock) {
+        this.database = Objects.requireNonNull(database, "database");
+        this.provisioning = Objects.requireNonNull(provisioning, "provisioning");
+        this.wallets = Objects.requireNonNull(wallets, "wallets");
+        this.ledger = Objects.requireNonNull(ledger, "ledger");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** The wallet of {@code owner}, or empty if none exists yet. Never creates one. */
+    public CompletableFuture<Optional<Wallet>> wallet(UUID owner) {
+        if (owner == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("owner"));
+        }
+        return database.submit(connection -> wallets.find(connection, owner));
+    }
+
+    /** The server creates {@code amount} and pays it to {@code to}. */
+    public CompletableFuture<WalletResult> mint(TransactionId id, UUID to, Money amount, Reason reason) {
+        if (to == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("to"));
+        }
+        return start(id, LedgerEntryType.MINT, Optional.empty(), Optional.of(to), amount, reason);
+    }
+
+    /** {@code amount} leaves {@code from} and the economy, for example a claim payment. */
+    public CompletableFuture<WalletResult> sink(TransactionId id, UUID from, Money amount, Reason reason) {
+        if (from == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("from"));
+        }
+        return start(id, LedgerEntryType.SINK, Optional.of(from), Optional.empty(), amount, reason);
+    }
+
+    /** {@code from} pays {@code amount} to {@code to}; both balances change in one transaction. */
+    public CompletableFuture<WalletResult> transfer(TransactionId id, UUID from, UUID to, Money amount, Reason reason) {
+        if (from == null || to == null) {
+            return CompletableFuture.failedFuture(new NullPointerException(from == null ? "from" : "to"));
+        }
+        return start(id, LedgerEntryType.TRANSFER, Optional.of(from), Optional.of(to), amount, reason);
+    }
+
+    /** The ledger entry written for {@code id}, or empty if that transaction was never applied. */
+    public CompletableFuture<Optional<LedgerEntry>> findTransaction(TransactionId id) {
+        if (id == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("id"));
+        }
+        return database.submit(connection -> ledger.findByTransactionId(connection, id));
+    }
+
+    /**
+     * Entries where {@code owner} pays or receives, newest first, with an entry ID below
+     * {@code beforeEntryId}. Pass {@link Long#MAX_VALUE} for the first page and the last entry's ID
+     * for the next.
+     *
+     * @param limit 1 to 100; anything else fails the future with {@link IllegalArgumentException}
+     */
+    public CompletableFuture<List<LedgerEntry>> history(UUID owner, long beforeEntryId, int limit) {
+        if (owner == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("owner"));
+        }
+        if (limit < 1 || limit > SqliteLedgerRepository.MAX_HISTORY_PAGE || beforeEntryId <= 0) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("History needs a limit of 1-"
+                    + SqliteLedgerRepository.MAX_HISTORY_PAGE + " and a positive beforeEntryId, got limit " + limit
+                    + ", beforeEntryId " + beforeEntryId));
+        }
+        return database.submit(connection -> ledger.history(connection, owner, beforeEntryId, limit));
+    }
+
+    // Requests that are refused whatever the database holds are answered here, without database work.
+    private CompletableFuture<WalletResult> start(TransactionId id, LedgerEntryType type, Optional<UUID> from,
+                                                  Optional<UUID> to, Money amount, Reason reason) {
+        if (id == null || amount == null || reason == null) {
+            return CompletableFuture.failedFuture(new NullPointerException(id == null ? "id" : amount == null ? "amount" : "reason"));
+        }
+        if (amount.isZero()) {
+            return CompletableFuture.completedFuture(
+                    new WalletResult.Rejected(RejectReason.INVALID_AMOUNT, "Transactions move at least 1 minor unit"));
+        }
+        if (from.isPresent() && from.equals(to)) {
+            return CompletableFuture.completedFuture(
+                    new WalletResult.Rejected(RejectReason.SAME_ACCOUNT, "Cannot transfer from a wallet to itself"));
+        }
+        Request request = new Request(id, type, from, to, amount, reason, clock.millis());
+        return database.inTransaction(connection -> apply(connection, request))
+                .exceptionallyCompose(failure -> {
+                    Throwable cause = unwrap(failure);
+                    // A refusal rolled the transaction back on purpose; anything else is a real failure.
+                    return cause instanceof TransactionRejected rejected
+                            ? CompletableFuture.completedFuture(rejected.toResult())
+                            : CompletableFuture.failedFuture(cause);
+                });
+    }
+
+    /**
+     * The transaction itself. A refusal throws {@link TransactionRejected} so the database rolls
+     * everything back, including a wallet and initial grant made earlier in this transaction.
+     */
+    private WalletResult apply(Connection connection, Request request) throws SQLException {
+        Optional<LedgerEntry> existing = ledger.findByTransactionId(connection, request.id());
+        if (existing.isPresent()) {
+            if (request.sameAs(existing.get())) {
+                return new WalletResult.AlreadyApplied(existing.get());
+            }
+            throw new TransactionRejected(RejectReason.TRANSACTION_ID_CONFLICT, "Transaction ID " + request.id()
+                    + " was already used for a different request (entry " + existing.get().entryId() + ")");
+        }
+
+        Optional<Wallet> payer = request.from().isPresent()
+                ? Optional.of(ensureWallet(connection, request.from().get(), request.now())) : Optional.empty();
+        Optional<Wallet> receiver = request.to().isPresent()
+                ? Optional.of(ensureWallet(connection, request.to().get(), request.now())) : Optional.empty();
+
+        long amount = request.amount().minor();
+        // Both limits are checked before anything is written, so a refusal is decided here and the
+        // conditional updates below can only fail if something broke.
+        if (payer.isPresent() && payer.get().balance().minor() < amount) {
+            throw new TransactionRejected(RejectReason.INSUFFICIENT_FUNDS, "Wallet " + payer.get().owner()
+                    + " holds " + payer.get().balance().minor() + " minor, " + amount + " needed");
+        }
+        if (receiver.isPresent() && receiver.get().balance().minor() > Money.MAX_MINOR - amount) {
+            throw new TransactionRejected(RejectReason.BALANCE_LIMIT, "Wallet " + receiver.get().owner()
+                    + " would go above " + Money.MAX_MINOR + " minor");
+        }
+
+        OptionalLong payerAfter = OptionalLong.empty();
+        OptionalLong receiverAfter = OptionalLong.empty();
+        if (payer.isPresent()) {
+            if (!wallets.debit(connection, payer.get().owner(), request.amount(), request.now())) {
+                throw new IllegalStateException("Debit of checked wallet " + payer.get().owner() + " changed nothing");
+            }
+            payerAfter = OptionalLong.of(payer.get().balance().minor() - amount);
+        }
+        if (receiver.isPresent()) {
+            if (!wallets.credit(connection, receiver.get().owner(), request.amount(), request.now())) {
+                // The debit above is undone with the rest of the transaction.
+                throw new IllegalStateException("Credit of checked wallet " + receiver.get().owner() + " changed nothing");
+            }
+            receiverAfter = OptionalLong.of(receiver.get().balance().minor() + amount);
+        }
+
+        LedgerEntry entry = ledger.insert(connection, new NewLedgerEntry(request.id(), request.type(), request.from(),
+                request.to(), request.amount(), request.reason(), payerAfter, receiverAfter, request.now()));
+        return new WalletResult.Applied(entry);
+    }
+
+    private Wallet ensureWallet(Connection connection, UUID owner, long now) throws SQLException {
+        return switch (provisioning.ensureWallet(connection, owner, now)) {
+            case WalletProvisioning.Provisioned.Existing existing -> existing.wallet();
+            case WalletProvisioning.Provisioned.Created created -> created.wallet();
+            case WalletProvisioning.Provisioned.UnknownPlayer unknown ->
+                    throw new TransactionRejected(RejectReason.UNKNOWN_PLAYER, "No player account has UUID " + owner);
+        };
+    }
+
+    private static Throwable unwrap(Throwable failure) {
+        Throwable cause = failure;
+        while (cause instanceof CompletionException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause;
+    }
+
+    // One balance change as requested. The time is taken when the service is called.
+    private record Request(TransactionId id, LedgerEntryType type, Optional<UUID> from, Optional<UUID> to,
+                           Money amount, Reason reason, long now) {
+
+        // Same type, wallets, amount and reason: a repeat of the request that wrote the entry.
+        boolean sameAs(LedgerEntry entry) {
+            return entry.type().code().equals(type.code()) && entry.from().equals(from) && entry.to().equals(to)
+                    && entry.amount().equals(amount) && entry.reason().equals(reason);
+        }
+    }
+}
