@@ -98,11 +98,11 @@ ID 명명 규칙, 버전 관리, 새 아이템 등록 방법, 다른 모듈에�
 
 ## 응축 (Compression)
 
-원본 자원 576개를 응축 아이템 1개(Tier 1)로 묶는 시스템입니다. 첫 베타에서 활성화된 응축 아이템은 **Condensed Bone Meal**(`condensed_bone_meal`) 하나입니다. 작업대에서 만드는 기능은 GC-302에서 추가됩니다.
+원본 자원 576개를 응축 아이템 1개(Tier 1)로 묶는 시스템입니다. 첫 베타에서 활성화된 응축 아이템은 **Condensed Bone Meal**(`condensed_bone_meal`) 하나입니다. 작업대 3×3의 9칸 모두에 바닐라 본밀을 64개씩(576개) 놓으면 결과 칸에 Condensed Bone Meal이 나옵니다. 클릭, Shift 클릭으로 가져갈 수 있고, 놓을 자리가 없으면 재료를 소비하지 않습니다. 레시피 책에는 나오지 않고 Crafter로는 만들 수 없습니다.
 
 응축 아이템은 바닐라 방식으로 소비되지 않습니다. 비료로 쓸 수 없고, 디스펜서에서 발사되지 않으며, 뼈 블록·흰색 염료 같은 바닐라 제작이나 Crafter의 재료로도 쓰이지 않습니다. 바닐라 본밀과, 이름만 "Condensed Bone Meal"로 바꾼 본밀은 평소대로 동작합니다.
 
-Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준은 [docs/compression.md](docs/compression.md)에 정리되어 있습니다.
+Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준, 작업대 제작 방법과 클릭 방식, 강제 종료 위험(R1~R4)은 [docs/compression.md](docs/compression.md)에 정리되어 있습니다.
 
 ## 데이터베이스
 
