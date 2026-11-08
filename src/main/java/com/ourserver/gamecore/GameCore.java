@@ -15,6 +15,8 @@ import com.ourserver.gamecore.identity.PlayerLoginListener;
 import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
 import com.ourserver.gamecore.identity.permission.PermissionRegistry;
 import com.ourserver.gamecore.identity.permission.PermissionService;
+import com.ourserver.gamecore.terminal.TerminalItems;
+import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.time.Clock;
@@ -27,6 +29,7 @@ public final class GameCore extends JavaPlugin {
     private GameCoreServices services;
     private PermissionRegistry permissions;
     private CustomItems customItems;
+    private TerminalModule terminal;
 
     @Override
     public void onEnable() {
@@ -66,6 +69,7 @@ public final class GameCore extends JavaPlugin {
         // registry is frozen. Order matters only for getAll().
         List<CustomItemProvider> itemProviders = new ArrayList<>();
         itemProviders.add(CompressionItems::registerItems);
+        itemProviders.add(TerminalItems::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }
@@ -74,6 +78,9 @@ public final class GameCore extends JavaPlugin {
         // Feature modules register their listeners, commands and tasks here,
         // receiving customItems through their constructors.
         new CompressionModule(this, customItems).enable();
+        // Kept even if a later step fails, so onDisable removes its recipe.
+        terminal = new TerminalModule(this, customItems);
+        terminal.enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
             getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
@@ -92,6 +99,10 @@ public final class GameCore extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (terminal != null) {
+            terminal.disable();
+            terminal = null;
+        }
         customItems = null;
         permissions = null;
         closeServices();
