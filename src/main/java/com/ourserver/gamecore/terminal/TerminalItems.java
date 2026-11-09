@@ -16,8 +16,9 @@ import java.util.Objects;
  * The custom item definitions of the terminal module. {@link #registerItems} is its
  * {@link CustomItemProvider}.
  *
- * <p>The Terminal Frame is IRON_BARS underneath. {@link TerminalItemGuard} blocks placing it, so
- * its PDC is never lost to a placed block, and keeps it out of vanilla crafting.
+ * <p>The Terminal Frame is IRON_BARS and the Auto-Sell Terminal a BARREL underneath (a barrel has
+ * the 27 slots a terminal will need, GC-305). {@link TerminalItemGuard} blocks placing both, so
+ * their PDC is never lost to a placed block, and keeps them out of vanilla crafting and furnaces.
  */
 public final class TerminalItems {
 
@@ -31,7 +32,18 @@ public final class TerminalItems {
                     Component.text("Auto-Sell Terminal 재료", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false)));
 
-    private static final List<CustomItemDefinition> DEFINITIONS = List.of(TERMINAL_FRAME);
+    public static final CustomItemDefinition AUTO_SELL_TERMINAL = new CustomItemDefinition(
+            "auto_sell_terminal",
+            Material.BARREL,
+            1,
+            CustomItemAppearance.of(
+                    Component.text("Auto-Sell Terminal", NamedTextColor.GOLD)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("자원 자동 판매 장치", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false))
+                    .withEnchantGlint());
+
+    private static final List<CustomItemDefinition> DEFINITIONS = List.of(TERMINAL_FRAME, AUTO_SELL_TERMINAL);
 
     private TerminalItems() {
     }

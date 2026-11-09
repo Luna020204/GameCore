@@ -1,31 +1,36 @@
 package com.ourserver.gamecore.terminal;
 
 import com.ourserver.gamecore.common.item.CustomItems;
+import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
+import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.ShapelessRecipe;
 import org.bukkit.inventory.recipe.CraftingBookCategory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Wires terminals into the plugin. {@code GameCore#onEnable} creates it after the custom item
  * registry is frozen and calls {@link #enable()}; {@code onDisable} calls {@link #disable()}.
  * Listeners are unregistered by the server when the plugin is disabled, but recipes are not, so
- * the Terminal Frame recipe is removed here. Terminals do not use the database or permissions
- * yet.
+ * the terminal recipes are removed here. Terminals do not use the database or permissions yet.
  */
 public final class TerminalModule {
 
     private final Plugin plugin;
     private final CustomItems items;
     private final NamespacedKey frameRecipeKey;
+    private final NamespacedKey terminalRecipeKey;
 
     public TerminalModule(Plugin plugin, CustomItems items) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.items = Objects.requireNonNull(items, "items");
         this.frameRecipeKey = new NamespacedKey(plugin, TerminalFrameRecipe.KEY);
+        this.terminalRecipeKey = new NamespacedKey(plugin, AutoSellTerminalRecipe.KEY);
     }
 
     public void enable() {
@@ -33,23 +38,37 @@ public final class TerminalModule {
         PluginManager plugins = server.getPluginManager();
         plugins.registerEvents(new TerminalItemGuard(items.identifier()), plugin);
         plugins.registerEvents(new TerminalFrameCraftListener(frameRecipeKey, items.identifier()), plugin);
+        plugins.registerEvents(new AutoSellTerminalCraftListener(terminalRecipeKey, items.identifier()), plugin);
 
-        // A recipe left over from an earlier enable would make addRecipe fail.
-        server.removeRecipe(frameRecipeKey);
-        if (!server.addRecipe(frameRecipe())) {
-            throw new IllegalStateException("Could not add the Terminal Frame recipe " + frameRecipeKey);
+        for (Recipe recipe : List.of(frameRecipe(), terminalRecipe())) {
+            NamespacedKey key = ((Keyed) recipe).getKey();
+            // A recipe left over from an earlier enable would make addRecipe fail.
+            server.removeRecipe(key);
+            if (!server.addRecipe(recipe)) {
+                throw new IllegalStateException("Could not add the recipe " + key);
+            }
         }
     }
 
-    /** Removes the recipe. Safe to call more than once. */
+    /** Removes the recipes. Safe to call more than once. */
     public void disable() {
-        plugin.getServer().removeRecipe(frameRecipeKey);
+        Server server = plugin.getServer();
+        server.removeRecipe(frameRecipeKey);
+        server.removeRecipe(terminalRecipeKey);
     }
 
     private ShapedRecipe frameRecipe() {
         ShapedRecipe recipe = new ShapedRecipe(frameRecipeKey, items.factory().create(TerminalItems.TERMINAL_FRAME));
         recipe.shape(TerminalFrameRecipe.SHAPE.toArray(String[]::new));
         TerminalFrameRecipe.INGREDIENTS.forEach(recipe::setIngredient);
+        recipe.setCategory(CraftingBookCategory.MISC);
+        return recipe;
+    }
+
+    private ShapelessRecipe terminalRecipe() {
+        ShapelessRecipe recipe = new ShapelessRecipe(terminalRecipeKey,
+                items.factory().create(TerminalItems.AUTO_SELL_TERMINAL));
+        AutoSellTerminalRecipe.INGREDIENTS.forEach(recipe::addIngredient);
         recipe.setCategory(CraftingBookCategory.MISC);
         return recipe;
     }

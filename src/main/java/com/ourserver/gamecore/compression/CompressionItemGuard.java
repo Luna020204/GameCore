@@ -2,6 +2,7 @@ package com.ourserver.gamecore.compression;
 
 import com.ourserver.gamecore.common.item.CustomItemIdentification;
 import com.ourserver.gamecore.common.item.CustomItemIdentifier;
+import com.ourserver.gamecore.common.item.GameCoreRecipes;
 import org.bukkit.Material;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Crafter;
@@ -32,12 +33,12 @@ import java.util.stream.Stream;
  *       player holding one can still open a chest.</li>
  *   <li>Dispensers do not fire it; it stays inside. Droppers only move items and are allowed.</li>
  *   <li>Vanilla crafting, in a crafting table or the 2x2 inventory grid: no result is offered,
- *       and taking one anyway is cancelled.</li>
+ *       and taking one anyway is cancelled. GameCore's own recipes are let through and check
+ *       their ingredients themselves (see {@link GameCoreRecipes}).</li>
  *   <li>Crafters do not craft while one is in their grid.</li>
  * </ul>
  *
- * GameCore recipes that take condensed items as input (the Auto-Sell Terminal, GC-304) will need
- * an exception here; there are none yet.
+ * Crafters get no exception: a GameCore recipe that takes a condensed item is not crafted there.
  */
 final class CompressionItemGuard implements Listener {
 
@@ -65,7 +66,7 @@ final class CompressionItemGuard implements Listener {
 
     @EventHandler(priority = EventPriority.LOW)
     void onPrepareCraft(PrepareItemCraftEvent event) {
-        if (containsCondensed(event.getInventory().getMatrix())) {
+        if (!GameCoreRecipes.isGameCoreRecipe(event.getRecipe()) && containsCondensed(event.getInventory().getMatrix())) {
             event.getInventory().setResult(null);
         }
     }
@@ -73,7 +74,7 @@ final class CompressionItemGuard implements Listener {
     // Second line of defence, in case a result was offered anyway.
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     void onCraft(CraftItemEvent event) {
-        if (containsCondensed(event.getInventory().getMatrix())) {
+        if (!GameCoreRecipes.isGameCoreRecipe(event.getRecipe()) && containsCondensed(event.getInventory().getMatrix())) {
             event.setCancelled(true);
         }
     }

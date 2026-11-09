@@ -106,9 +106,9 @@ Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준은 [doc
 
 ## 터미널 (Terminal)
 
-Auto-Sell Terminal과 그 재료입니다. 지금은 첫 단계인 **Terminal Frame**(`terminal_frame`) 제작만 있습니다(GC-303).
+Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습니다. **Terminal Frame**(`terminal_frame`, GC-303)을 만든 뒤, Condensed Bone Meal과 합쳐 **Auto-Sell Terminal**(`auto_sell_terminal`, GC-304)을 만듭니다. 터미널 설치와 자동 판매는 아직 없습니다.
 
-작업대에 아래처럼 배치하면 Terminal Frame 1개가 나옵니다. 재료는 바닐라 아이템만 인정하고, 모루로 이름만 바꾼 아이템은 바닐라로 칩니다.
+1단계: 작업대에 아래처럼 배치하면 Terminal Frame 1개가 나옵니다. 재료는 바닐라 아이템만 인정하고, 모루로 이름만 바꾼 아이템은 바닐라로 칩니다.
 
 | | | |
 |---|---|---|
@@ -116,7 +116,9 @@ Auto-Sell Terminal과 그 재료입니다. 지금은 첫 단계인 **Terminal Fr
 | 호퍼 | 상자 | 호퍼 |
 | 금 주괴 | 레드스톤 비교기 | 금 주괴 |
 
-Terminal Frame은 블록으로 설치되지 않고 바닐라 제작 재료로도 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
+2단계: Terminal Frame 1개와 Condensed Bone Meal 1개를 작업대 아무 칸에나 올리면 Auto-Sell Terminal 1개가 나옵니다. 바닐라 쇠창살이나 본밀로는 만들어지지 않고, Crafter로도 만들 수 없습니다.
+
+두 아이템 모두 아직 블록으로 설치되지 않고, 바닐라 제작 재료나 화로 연료로도 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
 
 ## 데이터베이스
 

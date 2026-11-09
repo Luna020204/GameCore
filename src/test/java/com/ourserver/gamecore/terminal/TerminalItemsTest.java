@@ -44,11 +44,32 @@ class TerminalItemsTest {
     }
 
     @Test
-    void registerItemsRegistersTheFrame() {
+    void autoSellTerminalIdMaterialAndVersion() {
+        CustomItemDefinition definition = TerminalItems.AUTO_SELL_TERMINAL;
+
+        assertEquals("auto_sell_terminal", definition.id());
+        assertEquals(Material.BARREL, definition.baseMaterial());
+        assertEquals(1, definition.version());
+    }
+
+    @Test
+    void autoSellTerminalHasANonItalicNameLoreAndGlint() {
+        var appearance = TerminalItems.AUTO_SELL_TERMINAL.appearance();
+
+        assertEquals("Auto-Sell Terminal", PLAIN.serialize(appearance.name()));
+        assertEquals(List.of("자원 자동 판매 장치"), appearance.lore().stream().map(PLAIN::serialize).toList());
+        assertEquals(TextDecoration.State.FALSE, appearance.name().decoration(TextDecoration.ITALIC));
+        appearance.lore().forEach(line ->
+                assertEquals(TextDecoration.State.FALSE, line.decoration(TextDecoration.ITALIC)));
+        assertTrue(appearance.enchantGlint());
+    }
+
+    @Test
+    void registerItemsRegistersFrameThenTerminal() {
         CustomItemRegistry.Builder builder = TestRegistries.builderWithoutMaterialCheck();
         TerminalItems.registerItems(builder);
 
-        assertEquals(List.of(TerminalItems.TERMINAL_FRAME), builder.build().getAll());
+        assertEquals(List.of(TerminalItems.TERMINAL_FRAME, TerminalItems.AUTO_SELL_TERMINAL), builder.build().getAll());
     }
 
     @Test
@@ -58,7 +79,7 @@ class TerminalItemsTest {
         TerminalItems.registerItems(builder);
         TestCustomItems.registerAll(builder);
 
-        assertEquals(3, builder.build().getAll().size());
+        assertEquals(4, builder.build().getAll().size());
     }
 
     @Test
@@ -72,8 +93,9 @@ class TerminalItemsTest {
     }
 
     @Test
-    void frameIdIsNotATestItemId() {
-        assertFalse(TerminalItems.TERMINAL_FRAME.id().startsWith(TestCustomItems.ID_PREFIX));
+    void terminalIdsAreNotTestItemIds() {
+        TerminalItems.definitions().forEach(definition ->
+                assertFalse(definition.id().startsWith(TestCustomItems.ID_PREFIX), definition.id()));
     }
 
     @Test
@@ -84,13 +106,15 @@ class TerminalItemsTest {
         assertTrue(TerminalItems.isTerminalItem(new CustomItemIdentification.Outdated(frame, 0)));
         assertTrue(TerminalItems.isTerminalItem(new CustomItemIdentification.InvalidVersion(frame, null)));
         assertTrue(TerminalItems.isTerminalItem(new CustomItemIdentification.MaterialMismatch(frame, Material.STICK)));
+        assertTrue(TerminalItems.isTerminalItem(new CustomItemIdentification.Valid(TerminalItems.AUTO_SELL_TERMINAL)));
+        assertTrue(TerminalItems.isTerminalItem(new CustomItemIdentification.Outdated(TerminalItems.AUTO_SELL_TERMINAL, 0)));
     }
 
     @Test
     void vanillaAndOtherItemsAreNotTerminalItems() {
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.NotCustom()));
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Malformed("Terminal_Frame")));
-        assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Unregistered("auto_sell_terminal")));
+        assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Unregistered("terminal_core")));
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Valid(CompressionItems.CONDENSED_BONE_MEAL)));
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Valid(TestCustomItems.TEST_CUSTOM_ITEM)));
     }
