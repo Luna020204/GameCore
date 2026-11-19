@@ -17,7 +17,8 @@ import java.util.Objects;
  * Wires terminals into the plugin. {@code GameCore#onEnable} creates it after the custom item
  * registry is frozen and calls {@link #enable()}; {@code onDisable} calls {@link #disable()}.
  * Listeners are unregistered by the server when the plugin is disabled, but recipes are not, so
- * the terminal recipes are removed here. Terminals do not use the database or permissions yet.
+ * the terminal recipes are removed here. Placed terminals keep their data in the barrel's PDC
+ * ({@link TerminalBlocks}); terminals do not use the database or permissions yet.
  */
 public final class TerminalModule {
 
@@ -39,6 +40,9 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalItemGuard(items.identifier()), plugin);
         plugins.registerEvents(new TerminalFrameCraftListener(frameRecipeKey, items.identifier()), plugin);
         plugins.registerEvents(new AutoSellTerminalCraftListener(terminalRecipeKey, items.identifier()), plugin);
+        TerminalBlocks blocks = new TerminalBlocks(plugin);
+        plugins.registerEvents(new TerminalBlockListener(plugin, blocks, items.identifier(), items.factory()), plugin);
+        plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
 
         for (Recipe recipe : List.of(frameRecipe(), terminalRecipe())) {
             NamespacedKey key = ((Keyed) recipe).getKey();
