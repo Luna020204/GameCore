@@ -82,7 +82,7 @@ Condensed Bone Meal은 기본 재료가 `BONE_MEAL`이라, 막지 않으면 본�
 
 - **`BlockFertilizeEvent`는 쓰지 않습니다.** 어떤 아이템으로 비료를 줬는지 알려 주지 않아서 응축 아이템인지 판단할 수 없습니다. `PlayerInteractEvent`에서 사용 자체를 막고, 실제 서버에서 아이템 개수가 줄지 않는 것을 확인했습니다.
 - 크리에이티브 모드와 OP 명령어로 만든 아이템은 GC-004와 같이 보호 범위 밖입니다.
-- **나중에 바꿔야 할 곳:** Auto-Sell Terminal 레시피(GC-304)는 Condensed Bone Meal을 재료로 씁니다. 그때 `CompressionItemGuard`의 제작 차단에 GameCore 레시피 예외를 추가해야 합니다. 지금은 예외가 없습니다.
+- **GameCore 레시피 예외:** 작업대·2×2 제작 차단은 GameCore 레시피(키 네임스페이스 `gamecore`)를 통과시킵니다. Auto-Sell Terminal 레시피(GC-304)가 Condensed Bone Meal을 재료로 쓰기 때문입니다. 그 대신 GameCore 레시피는 자기 재료를 직접 확인합니다. Crafter에는 예외가 없습니다. 자세한 내용은 [docs/terminal.md](terminal.md#gamecore-레시피-예외)에 있습니다.
 
 ## GameCore 연결
 

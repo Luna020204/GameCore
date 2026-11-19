@@ -104,6 +104,22 @@ ID 명명 규칙, 버전 관리, 새 아이템 등록 방법, 다른 모듈에�
 
 Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준은 [docs/compression.md](docs/compression.md)에 정리되어 있습니다.
 
+## 터미널 (Terminal)
+
+Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습니다. **Terminal Frame**(`terminal_frame`, GC-303)을 만든 뒤, Condensed Bone Meal과 합쳐 **Auto-Sell Terminal**(`auto_sell_terminal`, GC-304)을 만듭니다. 터미널 설치와 자동 판매는 아직 없습니다.
+
+1단계: 작업대에 아래처럼 배치하면 Terminal Frame 1개가 나옵니다. 재료는 바닐라 아이템만 인정하고, 모루로 이름만 바꾼 아이템은 바닐라로 칩니다.
+
+| | | |
+|---|---|---|
+| 철 블록 | 레드스톤 가루 | 철 블록 |
+| 호퍼 | 상자 | 호퍼 |
+| 금 주괴 | 레드스톤 비교기 | 금 주괴 |
+
+2단계: Terminal Frame 1개와 Condensed Bone Meal 1개를 작업대 아무 칸에나 올리면 Auto-Sell Terminal 1개가 나옵니다. 바닐라 쇠창살이나 본밀로는 만들어지지 않고, Crafter로도 만들 수 없습니다.
+
+두 아이템 모두 아직 블록으로 설치되지 않고, 바닐라 제작 재료나 화로 연료로도 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
+
 ## 데이터베이스
 
 GameCore는 서버 데이터를 SQLite 파일 하나에 저장합니다. SQLite 드라이버(`sqlite-jdbc`)는 Paper 서버에 이미 들어 있으므로 플러그인 JAR에 포함하지 않습니다. 테스트에서만 같은 버전을 `testRuntimeOnly`로 받습니다.
