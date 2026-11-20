@@ -47,6 +47,8 @@ class SellServiceTest {
     void open() throws Exception {
         db = EconomyTestDatabase.open(tempDir);
         db.addPlayer(SELLER);
+        // Wallets are made at login (MS-63), so the seller has one before selling.
+        db.exec("INSERT INTO wallets VALUES ('" + SELLER + "', 0, 1, 1)");
         economy = EconomyServices.create(db.database, EconomySettings.parse(0L), new MarketSettings(Map.of(
                 MarketResource.IRON, IRON, MarketResource.GOLD, GOLD, MarketResource.BONE_MEAL, CHEAP)),
                 CLOCK, EconomyTestDatabase.LOGGER);
