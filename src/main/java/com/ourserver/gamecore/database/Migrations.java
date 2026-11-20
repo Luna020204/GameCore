@@ -102,10 +102,41 @@ public final class Migrations {
             "CREATE TRIGGER ledger_entries_no_update BEFORE UPDATE ON ledger_entries" + RAISE_IMMUTABLE,
             "CREATE TRIGGER ledger_entries_no_delete BEFORE DELETE ON ledger_entries" + RAISE_IMMUTABLE);
 
+    // Largest raw quantity one sale may record. It must equal economy.MarketSale.MAX_RAW_QUANTITY;
+    // SqliteMarketSupplyRepositoryTest stores that value and checks one more is refused. Far above any real sale, and small enough that
+    // summing millions of rows stays inside a long.
+    static final long MAX_RAW_QUANTITY = 1_000_000_000_000L;
+
+    /**
+     * GC-202 (MS-70): completed server purchases, for the price input V (raw items the server
+     * bought per resource in the last 24 hours).
+     *
+     * <p>Each row is one resource of one sale and names the sale's ledger entry, so supply can only
+     * be recorded for a sale that was paid, in the same transaction. A sale of several resources
+     * has one row per resource. Rows are never updated; deleting rows older than the window is
+     * allowed for later cleanup.
+     */
+    static final Migration V3_MARKET_SALES = Migration.ofStatements(3, "Create market sales",
+            "CREATE TABLE market_sales ("
+                    + " sale_id INTEGER PRIMARY KEY,"
+                    + " transaction_id TEXT NOT NULL REFERENCES ledger_entries(transaction_id),"
+                    + " resource TEXT NOT NULL,"
+                    + " raw_quantity INTEGER NOT NULL,"
+                    + " sold_at INTEGER NOT NULL,"
+                    + " UNIQUE (transaction_id, resource),"
+                    + " CHECK (typeof(resource) = 'text' AND length(resource) BETWEEN 1 AND 32"
+                    + " AND resource NOT GLOB '*[^a-z_]*'),"
+                    + " CHECK (typeof(raw_quantity) = 'integer' AND raw_quantity BETWEEN 1 AND " + MAX_RAW_QUANTITY + "),"
+                    + " CHECK (typeof(sold_at) = 'integer' AND sold_at >= 0)"
+                    + ")",
+            "CREATE INDEX market_sales_resource_time ON market_sales(resource, sold_at)",
+            "CREATE TRIGGER market_sales_no_update BEFORE UPDATE ON market_sales"
+                    + " BEGIN SELECT RAISE(ABORT, 'market sales are immutable'); END");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
-        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER);
+        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES);
     }
 }

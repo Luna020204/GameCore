@@ -4,6 +4,8 @@ GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는
 
 > 공통 타입과 계약(PR0), 스키마와 Repository(PR1), `WalletService`(PR2), economy 구성 요소와 감사(PR3A), GameCore 시작과 로그인 연결(PR3B)까지 들어 있습니다. 각 절에 담당 PR을 표시했습니다. 플레이어가 쓰는 명령은 잔액 조회([`/balance`](#잔액-조회-명령-balance-bal-ms-62))뿐이고, 거래 기능은 아직 없습니다.
 
+> 서버 매입 시장(24시간 판매량, 가격, 판매)은 [docs/market.md](market.md)에 있습니다.
+
 ## 현재 상태와 배포 주의 (PR3B 기준)
 
 - **연결된 것:** `GameCoreServices`가 시작할 때 `economy.starting-balance-minor`를 읽고, `EconomyServices`를 만들고, 원장 유형 검사를 기다립니다. `PlayerAccountService`는 로그인 트랜잭션에서 로그인 참여자를 호출합니다. `GameCore.wallets()`로 `WalletService`를 얻을 수 있습니다.

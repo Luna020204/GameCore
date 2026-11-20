@@ -41,6 +41,8 @@ class WalletsLedgerMigrationTest {
     private static final String B = "22222222-2222-4222-8222-222222222222";
     private static final String GHOST = "33333333-3333-4333-8333-333333333333";
     private static final long MAX = 1_000_000_000_000_000L;
+    // This test covers V2, so it runs the production list up to V2. Later versions have their own tests.
+    private static final List<Migration> UP_TO_V2 = List.of(Migrations.V1_PLAYERS, Migrations.V2_WALLETS_AND_LEDGER);
 
     @TempDir
     Path tempDir;
@@ -66,7 +68,7 @@ class WalletsLedgerMigrationTest {
     void productionListAddsV2RightAfterV1() {
         List<Migration> production = Migrations.all();
 
-        assertEquals(2, production.size());
+        assertEquals(UP_TO_V2, production.subList(0, 2));
         assertEquals(2, production.get(1).version());
         assertEquals("Create wallets and ledger", production.get(1).description());
     }
@@ -119,7 +121,7 @@ class WalletsLedgerMigrationTest {
         List<String> objectsBefore = schemaObjects();
         restart();
 
-        Throwable failure = failureOf(new MigrationRunner(Migrations.all(), CLOCK, LOGGER).migrate(database));
+        Throwable failure = failureOf(new MigrationRunner(UP_TO_V2, CLOCK, LOGGER).migrate(database));
 
         assertInstanceOf(MigrationException.class, failure);
         assertTrue(failure.getMessage().startsWith("Migration V2 (Create wallets and ledger) failed and was rolled back"),
@@ -319,7 +321,7 @@ class WalletsLedgerMigrationTest {
         List<String> tablesBefore = tableDefinitions();
         restart();
 
-        List<Migration> withV3 = new ArrayList<>(Migrations.all());
+        List<Migration> withV3 = new ArrayList<>(UP_TO_V2);
         withV3.add(v3);
         assertEquals(new MigrationResult(2, 3, List.of(3)),
                 await(new MigrationRunner(withV3, CLOCK, LOGGER).migrate(database)));
@@ -353,7 +355,7 @@ class WalletsLedgerMigrationTest {
     }
 
     private MigrationResult migrate() throws Exception {
-        return await(new MigrationRunner(Migrations.all(), CLOCK, LOGGER).migrate(database));
+        return await(new MigrationRunner(UP_TO_V2, CLOCK, LOGGER).migrate(database));
     }
 
     private void restart() throws Exception {
