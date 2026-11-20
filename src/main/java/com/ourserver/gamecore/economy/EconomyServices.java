@@ -23,14 +23,16 @@ public final class EconomyServices {
     private final WalletService wallets;
     private final LoginParticipant loginParticipant;
     private final MarketSupply marketSupply;
+    private final PricingEngine pricing;
 
     private EconomyServices(DatabaseManager database, Logger logger, WalletService wallets,
-                            LoginParticipant loginParticipant, MarketSupply marketSupply) {
+                            LoginParticipant loginParticipant, MarketSupply marketSupply, PricingEngine pricing) {
         this.database = database;
         this.logger = logger;
         this.wallets = wallets;
         this.loginParticipant = loginParticipant;
         this.marketSupply = marketSupply;
+        this.pricing = pricing;
     }
 
     /**
@@ -41,14 +43,27 @@ public final class EconomyServices {
      */
     public static EconomyServices create(DatabaseManager database, EconomySettings settings, Clock clock,
                                          Logger logger) {
+        return create(database, settings, MarketSettings.NONE, clock, logger);
+    }
+
+    /**
+     * Builds the services with the server's price curves. Touches no database and starts nothing;
+     * call {@link #verifyLedgerTypes} before letting anything use them.
+     *
+     * @throws NullPointerException if an argument is null
+     */
+    public static EconomyServices create(DatabaseManager database, EconomySettings settings,
+                                         MarketSettings marketSettings, Clock clock, Logger logger) {
         Objects.requireNonNull(database, "database");
         Objects.requireNonNull(settings, "settings");
+        Objects.requireNonNull(marketSettings, "marketSettings");
         Objects.requireNonNull(clock, "clock");
         Objects.requireNonNull(logger, "logger");
         WalletProvisioner provisioner = new WalletProvisioner(settings);
         return new EconomyServices(database, logger, new WalletService(database, provisioner, clock),
                 new WalletLoginParticipant(provisioner),
-                new MarketSupply(database, new SqliteMarketSupplyRepository(), clock));
+                new MarketSupply(database, new SqliteMarketSupplyRepository(), clock),
+                new PricingEngine(marketSettings));
     }
 
     /** Wallet balances and transactions. Always the same instance. */
@@ -59,6 +74,11 @@ public final class EconomyServices {
     /** The 24-hour supply per resource that drives prices. Always the same instance. */
     public MarketSupply marketSupply() {
         return marketSupply;
+    }
+
+    /** Server buy prices from the configured curves. Always the same instance. */
+    public PricingEngine pricing() {
+        return pricing;
     }
 
     /** Creates wallets at login; hand it to the account service. Always the same instance. */

@@ -8,6 +8,7 @@ import com.ourserver.gamecore.database.DatabaseStartupException;
 import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
+import com.ourserver.gamecore.economy.MarketSettings;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.identity.IdentitySettings;
 import com.ourserver.gamecore.identity.PlayerAccountService;
@@ -54,12 +55,13 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
                 config.get("database.shutdown-timeout-seconds"));
         IdentitySettings identitySettings = IdentitySettings.parse(config.get(IdentitySettings.LOGIN_TIMEOUT_KEY));
         EconomySettings economySettings = EconomySettings.parse(config.get(EconomySettings.STARTING_BALANCE_KEY));
+        MarketSettings marketSettings = MarketSettings.parse(config::get);
         databaseSettings.checkRealPathInside(dataFolder);
 
         DatabaseManager database = DatabaseBootstrap.start(databaseSettings, logger, Migrations.all(), clock);
         Duration shutdownTimeout = databaseSettings.shutdownTimeout();
         return closeOnFailure(database, shutdownTimeout, logger, () -> {
-            EconomyServices economy = EconomyServices.create(database, economySettings, clock, logger);
+            EconomyServices economy = EconomyServices.create(database, economySettings, marketSettings, clock, logger);
             awaitLedgerTypeCheck(economy.verifyLedgerTypes(), databaseSettings.startupTimeout());
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
