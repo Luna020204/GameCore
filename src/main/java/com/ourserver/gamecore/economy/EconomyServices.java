@@ -24,15 +24,18 @@ public final class EconomyServices {
     private final LoginParticipant loginParticipant;
     private final MarketSupply marketSupply;
     private final PricingEngine pricing;
+    private final SellService sales;
 
     private EconomyServices(DatabaseManager database, Logger logger, WalletService wallets,
-                            LoginParticipant loginParticipant, MarketSupply marketSupply, PricingEngine pricing) {
+                            LoginParticipant loginParticipant, MarketSupply marketSupply, PricingEngine pricing,
+                            Clock clock) {
         this.database = database;
         this.logger = logger;
         this.wallets = wallets;
         this.loginParticipant = loginParticipant;
         this.marketSupply = marketSupply;
         this.pricing = pricing;
+        this.sales = new SellService(database, wallets, marketSupply, pricing, clock);
     }
 
     /**
@@ -63,7 +66,7 @@ public final class EconomyServices {
         return new EconomyServices(database, logger, new WalletService(database, provisioner, clock),
                 new WalletLoginParticipant(provisioner),
                 new MarketSupply(database, new SqliteMarketSupplyRepository(), clock),
-                new PricingEngine(marketSettings));
+                new PricingEngine(marketSettings), clock);
     }
 
     /** Wallet balances and transactions. Always the same instance. */
@@ -79,6 +82,11 @@ public final class EconomyServices {
     /** Server buy prices from the configured curves. Always the same instance. */
     public PricingEngine pricing() {
         return pricing;
+    }
+
+    /** Every server purchase: manual /sell and the auto-sell terminals. Always the same instance. */
+    public SellService sales() {
+        return sales;
     }
 
     /** Creates wallets at login; hand it to the account service. Always the same instance. */

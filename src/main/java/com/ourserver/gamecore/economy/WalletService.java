@@ -114,6 +114,23 @@ public final class WalletService {
         return database.submit(connection -> ledger.history(connection, owner, beforeEntryId, limit));
     }
 
+    /**
+     * Mints inside a caller's transaction, for services that must pay and write something else
+     * atomically (the sell service, GC-204). Same rules as {@link #mint}, except that a zero amount
+     * is the caller's to refuse. A refusal throws {@link TransactionRejected}, so the caller's
+     * transaction rolls back.
+     */
+    WalletResult mintInTransaction(Connection connection, TransactionId id, UUID to, Money amount, Reason reason,
+                                   long now) throws SQLException {
+        return apply(connection, new Request(id, LedgerEntryType.MINT, Optional.empty(), Optional.of(to), amount,
+                reason, now));
+    }
+
+    /** The ledger entry of a transaction ID, read inside a caller's transaction. */
+    Optional<LedgerEntry> findTransaction(Connection connection, TransactionId id) throws SQLException {
+        return ledger.findByTransactionId(connection, id);
+    }
+
     // Requests that are refused whatever the database holds are answered here, without database work.
     private CompletableFuture<WalletResult> start(TransactionId id, LedgerEntryType type, Optional<UUID> from,
                                                   Optional<UUID> to, Money amount, Reason reason) {

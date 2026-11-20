@@ -9,6 +9,7 @@ import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
 import com.ourserver.gamecore.economy.MarketSettings;
+import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.identity.IdentitySettings;
 import com.ourserver.gamecore.identity.PlayerAccountService;
@@ -35,9 +36,11 @@ import java.util.logging.Logger;
  * @param accounts                player accounts; recording a login also makes sure of the wallet
  * @param loginHandler            records logins and decides whether they may continue
  * @param wallets                 wallet balances and transactions
+ * @param sales                   server purchases: /sell and the auto-sell terminals
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
-                        PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets) {
+                        PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
+                        SellService sales) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -65,7 +68,8 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             awaitLedgerTypeCheck(economy.verifyLedgerTypes(), databaseSettings.startupTimeout());
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
-            return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets());
+            return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
+                    economy.sales());
         });
     }
 

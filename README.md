@@ -207,6 +207,16 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 아직 잔액을 바꾸는 플레이어 명령은 없습니다. 초기 지급 대상에 관한 D16 정책도 아직 결정되지 않았습니다([docs/economy.md](docs/economy.md#로그인-연동-pr3b)). 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
 
+## 판매 명령어 (`/sell`)
+
+서버에 자원을 팝니다(GC-204). 권한은 `gamecore.sell`(기본 허용)입니다.
+
+- `/sell hand`: 손에 든 묶음, `/sell inventory`: 보관 칸 전부, `/sell preview`: 견적만
+- 철 주괴·금 주괴·본밀(1개 = 1)과 정상 Tier 1 응축 아이템(1개 = 576)을 삽니다.
+- **가격은 `config.yml`의 `market.resources`에 설정한 자원만 삽니다.** 기본 설정에는 가격이 없어서 설정 전에는 아무것도 팔리지 않습니다. 가격 수치는 베타 전 승인이 필요합니다.
+
+가격 함수, 판매 처리 순서, 위험은 [docs/market.md](docs/market.md)에 있습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.

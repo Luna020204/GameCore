@@ -12,3 +12,6 @@ permissions:
   gamecore.balance:
     description: Allows players to view their own wallet balance
     default: true
+  gamecore.sell:
+    description: Allows players to sell resources to the server with /sell
+    default: true

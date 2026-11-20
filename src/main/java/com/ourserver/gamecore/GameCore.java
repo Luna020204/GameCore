@@ -1,6 +1,8 @@
 package com.ourserver.gamecore;
 
 import com.ourserver.gamecore.command.BalanceCommand;
+import com.ourserver.gamecore.command.SellCommand;
+import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItemKeys;
 import com.ourserver.gamecore.common.item.CustomItemProvider;
 import com.ourserver.gamecore.common.item.CustomItemTestCommand;
@@ -8,6 +10,7 @@ import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.common.item.TestCustomItems;
 import com.ourserver.gamecore.compression.CompressionItems;
 import com.ourserver.gamecore.compression.CompressionModule;
+import com.ourserver.gamecore.compression.CompressionRegistry;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.identity.PlayerAccountService;
@@ -91,6 +94,10 @@ public final class GameCore extends JavaPlugin {
         BalanceCommand balance = new BalanceCommand(services.wallets(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> balance.register(event.registrar()));
         getServer().getPluginManager().registerEvents(balance, this);
+        SellCommand sell = new SellCommand(services.sales(), customItems.identifier(),
+                new SellableItems(CompressionRegistry.ofEnabled()), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> sell.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(sell, this);
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
