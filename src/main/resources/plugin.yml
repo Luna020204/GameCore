@@ -21,3 +21,6 @@ permissions:
   gamecore.terminal:
     description: Allows /terminal to view, pause and set the recipient of your Auto-Sell Terminals
     default: true
+  gamecore.claim:
+    description: Allows selecting areas and viewing claims with /claim
+    default: true

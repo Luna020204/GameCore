@@ -56,7 +56,6 @@ class MarketSalesMigrationTest {
     void productionListAddsV3RightAfterV2() {
         List<Migration> production = Migrations.all();
 
-        assertEquals(3, production.size());
         assertEquals(3, production.get(2).version());
         assertEquals("Create market sales", production.get(2).description());
         assertEquals(MAX_RAW, Migrations.MAX_RAW_QUANTITY);
@@ -64,7 +63,7 @@ class MarketSalesMigrationTest {
 
     @Test
     void newDatabaseAppliesAllThreeVersions() throws Exception {
-        assertEquals(new MigrationResult(0, 3, List.of(1, 2, 3)), migrate());
+        assertEquals(new MigrationResult(0, 4, List.of(1, 2, 3, 4)), migrate());
 
         assertEquals(List.of("index|market_sales_resource_time", "table|market_sales", "trigger|market_sales_no_update"),
                 queryStrings("SELECT type || '|' || name FROM sqlite_master WHERE name LIKE 'market_sales%'"
@@ -78,7 +77,7 @@ class MarketSalesMigrationTest {
         seedPaidSale("t1");
         restart();
 
-        assertEquals(new MigrationResult(2, 3, List.of(3)), migrate());
+        assertEquals(new MigrationResult(2, 4, List.of(3, 4)), migrate());
         assertEquals(List.of("t1"), queryStrings("SELECT transaction_id FROM ledger_entries"));
         assertEquals(List.of("0"), queryStrings("SELECT count(*) FROM market_sales"));
     }
@@ -91,7 +90,7 @@ class MarketSalesMigrationTest {
         exec(sale("t1", "gold", 64, 5));
         restart();
 
-        assertEquals(new MigrationResult(3, 3, List.of()), migrate());
+        assertEquals(new MigrationResult(4, 4, List.of()), migrate());
         assertEquals(List.of("t1|gold|64|5", "t1|iron|640|5"), queryStrings(
                 "SELECT transaction_id || '|' || resource || '|' || raw_quantity || '|' || sold_at"
                         + " FROM market_sales ORDER BY resource"));

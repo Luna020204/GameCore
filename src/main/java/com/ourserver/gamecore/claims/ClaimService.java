@@ -1,0 +1,134 @@
+package com.ourserver.gamecore.claims;
+
+import com.ourserver.gamecore.database.DatabaseManager;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+/**
+ * Creating and finding claims (GC-101). All work runs on the database thread; results come back as
+ * futures, like every other GameCore service.
+ *
+ * <p>Creating a claim is one {@code BEGIN IMMEDIATE} transaction that checks for overlapping active
+ * claims and inserts, so two claims can never be created over the same ground at the same time.
+ * Limits (GC-102), payment (GC-104), the starter voucher (GC-105) and the 30-minute lockout after an
+ * expiry (GC-106) are added on top of this by later stories.
+ */
+public final class ClaimService {
+
+    /** The longest a claim can last in one go; the GDD's longest rental is 30 days. */
+    public static final Duration MAX_DURATION = Duration.ofDays(30);
+
+    private final DatabaseManager database;
+    private final ClaimRepository claims;
+    private final Clock clock;
+
+    public ClaimService(DatabaseManager database, Clock clock) {
+        this(database, new SqliteClaimRepository(), clock);
+    }
+
+    ClaimService(DatabaseManager database, ClaimRepository claims, Clock clock) {
+        this.database = Objects.requireNonNull(database, "database");
+        this.claims = Objects.requireNonNull(claims, "claims");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Creates a claim starting now and lasting {@code duration}.
+     *
+     * @return {@link CreateResult.Created}, or {@link CreateResult.Rejected} with nothing written
+     */
+    public CompletableFuture<CreateResult> create(UUID owner, ClaimArea area, Duration duration) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(area, "area");
+        Objects.requireNonNull(duration, "duration");
+        if (duration.isNegative() || duration.isZero() || duration.compareTo(MAX_DURATION) > 0) {
+            return CompletableFuture.completedFuture(new CreateResult.Rejected(Rejection.INVALID_DURATION,
+                    "A claim lasts more than zero and at most " + MAX_DURATION.toDays() + " days"));
+        }
+        long now = clock.millis();
+        Claim claim = new Claim(UUID.randomUUID(), owner, area, now, now + duration.toMillis());
+        return database.inTransaction(connection -> {
+            if (!claims.playerExists(connection, owner)) {
+                throw new Refused(new CreateResult.Rejected(Rejection.UNKNOWN_PLAYER, "No player account has UUID " + owner));
+            }
+            List<Claim> overlapping = claims.findActiveOverlapping(connection, area, now);
+            if (!overlapping.isEmpty()) {
+                throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
+                        "Overlaps " + overlapping.size() + " active claim(s), first " + overlapping.getFirst().claimId()));
+            }
+            claims.insert(connection, claim);
+            return (CreateResult) new CreateResult.Created(claim);
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof Refused refused
+                    ? CompletableFuture.completedFuture(refused.result)
+                    : CompletableFuture.failedFuture(cause);
+        });
+    }
+
+    /** The claim active now over this block column, if any. */
+    public CompletableFuture<Optional<Claim>> claimAt(UUID world, int x, int z) {
+        Objects.requireNonNull(world, "world");
+        long now = clock.millis();
+        return database.submit(connection -> claims.findActiveAt(connection, world, x, z, now));
+    }
+
+    /** Every claim of an owner, active or expired, newest first. */
+    public CompletableFuture<List<Claim>> claimsOf(UUID owner) {
+        Objects.requireNonNull(owner, "owner");
+        return database.submit(connection -> claims.findByOwner(connection, owner));
+    }
+
+    private static Throwable unwrap(Throwable failure) {
+        Throwable cause = failure;
+        while (cause instanceof CompletionException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause;
+    }
+
+    /** Why a claim was not created. */
+    public enum Rejection {
+        /** Shares ground with an active claim. */
+        OVERLAP,
+        /** The owner has no player account. */
+        UNKNOWN_PLAYER,
+        /** Zero, negative, or longer than {@link #MAX_DURATION}. */
+        INVALID_DURATION
+    }
+
+    /** The outcome of {@link #create}. */
+    public sealed interface CreateResult permits CreateResult.Created, CreateResult.Rejected {
+
+        record Created(Claim claim) implements CreateResult {
+            public Created {
+                Objects.requireNonNull(claim, "claim");
+            }
+        }
+
+        record Rejected(Rejection reason, String detail) implements CreateResult {
+            public Rejected {
+                Objects.requireNonNull(reason, "reason");
+                Objects.requireNonNull(detail, "detail");
+            }
+        }
+    }
+
+    // Rolls the transaction back and carries the answer out of it.
+    private static final class Refused extends RuntimeException {
+
+        private final CreateResult.Rejected result;
+
+        Refused(CreateResult.Rejected result) {
+            super(result.detail(), null, false, false);
+            this.result = result;
+        }
+    }
+}

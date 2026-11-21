@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.claims.ClaimService;
 import com.ourserver.gamecore.database.DatabaseBootstrap;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.database.DatabaseManager;
@@ -39,10 +40,11 @@ import java.util.logging.Logger;
  * @param wallets                 wallet balances and transactions
  * @param sales                   server purchases: /sell and the auto-sell terminals
  * @param marketBoard             public buy prices for /market
+ * @param claims                  land claims
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
-                        SellService sales, MarketBoard marketBoard) {
+                        SellService sales, MarketBoard marketBoard, ClaimService claims) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -71,7 +73,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales(), economy.marketBoard());
+                    economy.sales(), economy.marketBoard(), new ClaimService(database, clock));
         });
     }
 

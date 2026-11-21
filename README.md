@@ -219,6 +219,10 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 가격 함수, 판매 처리 순서, 위험은 [docs/market.md](docs/market.md)에 있습니다.
 
+## Claim (GC-101)
+
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 지금은 직사각형 Claim을 저장하고 조회하는 것까지만 있고, **아직 블록을 보호하지 않습니다.** `/claim pos1`·`/claim pos2`로 영역을 고르고, `/claim info`로 서 있는 땅의 Claim을 봅니다. 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.

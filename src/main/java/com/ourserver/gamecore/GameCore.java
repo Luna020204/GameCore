@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.command.BalanceCommand;
 import com.ourserver.gamecore.command.MarketCommand;
 import com.ourserver.gamecore.command.SellCommand;
@@ -101,6 +102,9 @@ public final class GameCore extends JavaPlugin {
         getServer().getPluginManager().registerEvents(sell, this);
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
+        ClaimCommand claim = new ClaimCommand(services.claims(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(claim, this);
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
