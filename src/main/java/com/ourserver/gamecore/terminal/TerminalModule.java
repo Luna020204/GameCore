@@ -1,5 +1,6 @@
 package com.ourserver.gamecore.terminal;
 
+import com.ourserver.gamecore.claims.ClaimIndex;
 import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.economy.SellService;
@@ -22,7 +23,7 @@ import java.util.Objects;
  * Listeners are unregistered by the server when the plugin is disabled, but recipes are not, so
  * the terminal recipes are removed here. Placed terminals keep their data in the barrel's PDC
  * ({@link TerminalBlocks}). Every 60 seconds {@link TerminalSellCycle} sells their stock through the
- * shared {@link SellService}; it is stopped in {@link #disable()}. Permissions are not used yet.
+ * shared {@link SellService}; it is stopped in {@link #disable()}.
  */
 public final class TerminalModule {
 
@@ -32,13 +33,15 @@ public final class TerminalModule {
     private final NamespacedKey terminalRecipeKey;
     private final SellService sales;
     private final SellableItems sellable;
+    private final ClaimIndex claims;
     private TerminalSellCycle sellCycle;
 
-    public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable) {
+    public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable, ClaimIndex claims) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.items = Objects.requireNonNull(items, "items");
         this.sales = Objects.requireNonNull(sales, "sales");
         this.sellable = Objects.requireNonNull(sellable, "sellable");
+        this.claims = Objects.requireNonNull(claims, "claims");
         this.frameRecipeKey = new NamespacedKey(plugin, TerminalFrameRecipe.KEY);
         this.terminalRecipeKey = new NamespacedKey(plugin, AutoSellTerminalRecipe.KEY);
     }
@@ -54,7 +57,7 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
         sellCycle = new TerminalSellCycle(plugin, blocks, items.identifier(), sellable, sales);
         sellCycle.start();
-        TerminalCommand command = new TerminalCommand(plugin, blocks);
+        TerminalCommand command = new TerminalCommand(plugin, blocks, claims);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> command.register(event.registrar()));
 
         for (Recipe recipe : List.of(frameRecipe(), terminalRecipe())) {

@@ -1,6 +1,6 @@
 # 터미널 (GC-303~GC-306)
 
-Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. **60초 판매 주기(GC-306)** 로 Registered Owner가 접속해 있는 동안 재고를 팝니다. Claim 권한·약탈(GC-307)과 크래시 복구(GC-308)는 아직 없습니다.
+Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. **60초 판매 주기(GC-306)** 로 Registered Owner가 접속해 있는 동안 재고를 팝니다. 터미널 운영 명령에 Claim 역할을 적용합니다(GC-307). 약탈 규칙과 크래시 복구(GC-308)는 남아 있습니다.
 
 ## 구성 요소
 
@@ -184,13 +184,13 @@ Paper 26.3 build 256, 로컬 예시 가격(미승인), 서바이벌. 서버 시�
 | 명령 | 누가 | 동작 |
 |---|---|---|
 | `/terminal` 또는 `/terminal info` | 누구나 | 소유자, 수령자, 상태(판매 중 / 일시 중지 / 소유자 오프라인으로 정지), 마지막 판매 금액과 시간 |
-| `/terminal pause` | 소유자, 관리자 | 판매 중지. 재고는 그대로, 호퍼 입고도 계속 |
-| `/terminal resume` | 소유자, 관리자 | 판매 재개 |
-| `/terminal recipient <플레이어>` | 소유자, 관리자 | Payout Recipient 변경. 이 서버에 접속한 적이 있는 플레이어만 |
+| `/terminal pause` | Claim Owner·Manager | 판매 중지. 재고는 그대로, 호퍼 입고도 계속 |
+| `/terminal resume` | Claim Owner·Manager | 판매 재개 |
+| `/terminal recipient <플레이어>` | Claim Owner | Payout Recipient 변경. 이 서버에 접속한 적이 있는 플레이어만 |
 
 - **저장:** 일시 중지 여부와 마지막 판매는 `TerminalStatus`로 같은 통 PDC에 `terminal_paused`, `terminal_last_sale_minor`, `terminal_last_sale_at` 키로 저장합니다. 모두 선택 값이라 GC-305 때 설치한 터미널도 "판매 중, 판매 기록 없음"으로 읽힙니다. 읽을 수 없는 값은 없는 것으로 칩니다. 수령자 변경은 `TerminalBlockData`의 `payout_recipient`를 다시 씁니다.
 - **마지막 판매:** 판매가 끝나고 같은 터미널이 그 자리에 있으면 기록합니다. 기록에 실패해도 판매는 취소하지 않습니다.
-- **권한의 한계:** GDD 4.4는 Claim 안에서 수령자 변경을 Claim Owner만 할 수 있게 합니다. Claim이 아직 없어서 지금은 Registered Owner와 관리자(`gamecore.admin`)만 바꿀 수 있습니다. GC-307에서 Claim 역할로 바꿉니다.
+- **권한 범위:** 표의 역할은 터미널이 설치된 활성 Claim을 기준으로 합니다. 활성 Claim 안에서는 Registered Owner나 서버 관리자여도 해당 Claim 역할이 필요합니다. 활성 Claim 밖에서는 Registered Owner와 서버 관리자(`gamecore.admin`)가 세 명령을 사용할 수 있습니다.
 - **손상된 터미널:** "데이터가 손상돼 판매하지 않는다"고 안내합니다. 부수면 터미널 아이템과 재고가 나옵니다(GC-305).
 - 수령자가 지갑이 없는 계정(지갑 도입 전에 접속하고 그 뒤로 접속하지 않음)이면 판매가 `WALLET`으로 거절되고 아이템이 터미널로 돌아갑니다. 그 플레이어가 한 번 접속하면 해결됩니다(MS-63).
 
