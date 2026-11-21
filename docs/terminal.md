@@ -1,6 +1,6 @@
-# 터미널 (GC-303, GC-304)
+# 터미널 (GC-303, GC-304, GC-305)
 
-Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작, 즉 **Terminal Frame**(GC-303)과 **Auto-Sell Terminal** 아이템(GC-304)까지 있습니다. 터미널 설치와 27칸 재고·호퍼(GC-305), 판매 주기(GC-306)는 아직 없어서, Auto-Sell Terminal은 지금 설치할 수 없습니다.
+Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. 판매 주기(GC-306)는 아직 없어서, 설치한 터미널은 재고를 모으기만 하고 팔지는 않습니다.
 
 ## 구성 요소
 
@@ -13,6 +13,10 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 | `AutoSellTerminalCraftListener` | 격자가 정상 Terminal Frame 1개와 정상 Condensed Bone Meal 1개일 때만 제작을 허용 |
 | `TerminalItemGuard` | 터미널 아이템을 바닐라 방식으로 쓰지 못하게 막음 |
 | `common.item.GameCoreRecipes` | GameCore 레시피인지 판정. 아이템 가드가 GameCore 레시피를 통과시킬 때 사용 |
+| `TerminalBlockData` | 설치된 터미널이 통 PDC에 저장하는 값과 그 읽기·쓰기 규칙(순수 데이터) |
+| `TerminalBlocks` | 통 블록에서 `TerminalBlockData`를 읽고 씀 |
+| `TerminalBlockListener` | 터미널 설치와 철거 |
+| `TerminalProtectionListener` | 폭발·불·엔티티·호퍼 꺼내기로부터 설치된 터미널을 지킴 |
 | `TerminalModule` | 리스너 등록, 레시피 추가(`onEnable`)와 제거(`onDisable`) |
 
 ## Terminal Frame
@@ -42,10 +46,10 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 ## Auto-Sell Terminal
 
 - **ID:** `auto_sell_terminal`, 버전 1
-- **기본 재료:** `BARREL`. 통은 27칸 인벤토리가 있고 호퍼와 연결되므로, 설치 기능(GC-305)에서 그대로 쓰기 위해 골랐습니다.
+- **기본 재료:** `BARREL`. 통은 27칸 인벤토리가 있고 호퍼와 연결되므로, 설치한 통을 그대로 터미널로 씁니다.
 - **이름:** Auto-Sell Terminal (금색, 반짝임 효과)
 - **Lore:** 자원 자동 판매 장치
-- **지금 상태:** 아이템만 있습니다. 설치하면 PDC가 없는 일반 통이 되어 버리므로 GC-305 전까지는 설치를 막습니다.
+- **설치:** `Valid`인 Auto-Sell Terminal만 설치할 수 있습니다([설치된 터미널](#설치된-터미널-gc-305)).
 
 ### 레시피
 
@@ -66,7 +70,7 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 
 | 행동 | 처리 |
 |---|---|
-| 블록으로 설치 | 취소. 설치된 블록에는 PDC가 남지 않아 쇠창살·통이 되기 때문. Auto-Sell Terminal 설치는 GC-305에서 추가 |
+| 블록으로 설치 | 취소. 설치된 블록에는 아이템 PDC가 남지 않아 쇠창살·통이 되기 때문. **`Valid`인 Auto-Sell Terminal만 예외**(`TerminalItems.isPlaceable`)이고, 손상된 Auto-Sell Terminal은 설치 불가 |
 | 바닐라 제작(작업대, 2×2) | 격자에 있으면 결과 없음, 가져가기 취소. **GameCore 레시피는 통과** |
 | Crafter 제작 | 격자에 있으면 제작 안 함(예외 없음) |
 | 화로 연료 | 취소. 통은 나무라서 연료로 탐 |
@@ -80,6 +84,62 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 - 새 GameCore 레시피를 추가할 때 재료 확인 리스너를 빠뜨리면, 응축 아이템이 바닐라 재료처럼 소비될 수 있습니다.
 - Crafter에는 예외가 없습니다.
 
+## 설치된 터미널 (GC-305)
+
+GDD 4.3: 터미널마다 자체 입력 인벤토리 27칸이 있고, 호퍼로 실제 아이템이 들어오며, 주변 상자를 자동으로 찾지 않습니다. 설치 위치와 개수에는 제한이 없습니다.
+
+### 저장 방식
+
+- **재고:** 설치된 통의 27칸이 터미널 재고의 원본입니다. DB에 재고를 따로 두지 않습니다(GDD 7.2의 `terminal_inventory`는 DB가 원본일 때만 필요). 그래서 호퍼·비교기는 바닐라 통과 똑같이 동작하고, 아이템과 DB를 함께 고치는 일이 없습니다.
+- **터미널 정보:** 통 블록의 PDC(`TileState`)에 `TerminalBlockData`로 저장합니다. 모두 문자열이고 키는 `gamecore:<필드>`입니다.
+
+| 필드 | 값 |
+|---|---|
+| `terminal_format` | 저장 형식 버전, 지금은 `1`. 이 필드가 없으면 일반 통 |
+| `terminal_id` | 설치마다 새로 만드는 UUID. 부쉈다가 다시 설치하면 바뀜 |
+| `registered_owner` | 등록 소유자(GC-306에서 이 플레이어가 접속 중일 때만 판매). 지금은 설치한 플레이어 |
+| `payout_recipient` | 판매 대금 수령자(GC-306). 지금은 설치한 플레이어. GDD 10.3에서 기본값이 미정이라 소유자와 같게 둠 |
+| `placed_at` | 설치 시각(epoch 밀리초) |
+
+- 필드 이름은 바꾸면 이미 설치된 터미널을 읽지 못하므로 고정입니다.
+- `terminal_format`은 있는데 다른 값을 읽지 못하면 `Corrupt`입니다. 손상된 터미널도 터미널로 취급해 보호하고, 부수면 터미널로 떨어뜨리며 경고 로그를 남깁니다.
+- 일반 통에는 이 PDC가 없고 플레이어가 블록 PDC를 쓸 방법이 없으므로, 통으로 터미널을 위조할 수 없습니다.
+- `terminals` DB 테이블(GDD 7.2)은 판매 기록이 필요한 GC-306에서 추가합니다.
+
+### 설치 (`TerminalBlockListener`)
+
+- `Valid`인 Auto-Sell Terminal을 설치하면 통이 놓이고, 같은 tick에 PDC를 쓰고 창 제목을 "Auto-Sell Terminal"로 바꿉니다.
+- 서버가 이벤트 뒤에 블록 엔티티를 다시 쓸 경우에 대비해, 다음 tick에 PDC가 있는지 다시 확인하고 없으면 다시 씁니다(경고 로그).
+- 우클릭하면 바닐라 27칸 창이 열립니다. Claim이 아직 없으므로 지금은 누구나 열고 넣고 꺼낼 수 있습니다(GDD의 Claim 밖 터미널 규칙). 권한은 GC-103에서 붙입니다.
+
+### 철거 (`TerminalBlockListener`)
+
+플레이어가 부수면 다음 순서로 처리합니다(MONITOR, 다른 플러그인이 취소하지 않은 경우만).
+
+1. 통 재고를 복사한 뒤 비웁니다.
+2. 바닐라 드롭(일반 통과 재고)을 끕니다(`setDropItems(false)`).
+3. 새 Auto-Sell Terminal 아이템 1개와 복사한 재고를 블록 자리에 떨어뜨립니다. 크리에이티브 모드면 터미널 아이템은 떨어지지 않고 재고만 떨어집니다(바닐라 블록과 같음).
+
+등록 정보(소유자·수령자)는 블록과 함께 사라집니다(GDD 4.4 "등록 정보 초기화"). 새 아이템은 항상 현재 버전으로 만듭니다.
+
+### 보호 (`TerminalProtectionListener`)
+
+| 경로 | 처리 | 이유 |
+|---|---|---|
+| 호퍼·호퍼 카트가 터미널에서 꺼냄 | 취소. 넣는 것은 허용 | 27칸은 입력 재고. GDD 9.3 "호퍼 우회 불가" |
+| 폭발(크리퍼, TNT, 침대·리스폰 정박기 등) | 터미널만 폭발 목록에서 빼서 부서지지 않음 | 폭발로 부서지면 PDC 없는 통이 떨어져 터미널이 사라짐. 폭발 약탈 규칙은 GC-307에서 다시 정함 |
+| 불 | 타지 않음 | 같은 이유 |
+| 위더 등 블록을 바꾸는 엔티티 | 취소 | 같은 이유 |
+| 피스톤 | 처리 없음 | 통은 원래 피스톤으로 밀리지 않음 |
+
+### 알려진 위험
+
+| 위험 | 내용 | 대응 |
+|---|---|---|
+| R1. 저장 시점 차이 | 설치·철거 직후 강제 종료되면 플레이어 데이터(아이템)와 월드 데이터(블록)가 다른 시점에 저장돼 복제나 유실이 생길 수 있음. GC-302의 R1과 같음 | 정기 백업, GC-308(Crash Recovery) |
+| R2. 크리에이티브 복사 | 크리에이티브 모드의 Ctrl+가운데 클릭은 블록 엔티티 데이터(PDC 포함)를 아이템으로 복사함 | 범위 밖(크리에이티브는 관리자만) |
+| R3. 다른 플러그인의 철거 | 이 플러그인을 거치지 않고 블록을 지우는 명령(`/setblock` 등)은 막지 않음 | 관리자 도구로 취급 |
+
 ## 레시피 등록과 제거
 
 - `TerminalModule.enable()`이 `onEnable`에서 두 레시피를 추가합니다. 같은 키의 레시피가 남아 있으면 먼저 지웁니다. 추가에 실패하면 예외가 나서 플러그인 시작이 실패합니다.
@@ -87,8 +147,8 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 
 ## 테스트
 
-- **JUnit:** 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`)
-- **실제 서버 테스트:** Paper 26.3 build 240에서 1번과 9번을 확인했습니다(콘솔에서 시작 → `stop` → 다시 시작). GC-303만 있을 때와 GC-304까지 넣은 뒤 각각 확인했습니다. 레시피 추가가 실패하면 시작이 실패하므로, 오류 없이 켜진 것이 두 레시피가 추가됐다는 뜻입니다. 나머지는 플레이어가 직접 해야 해서 아직 확인하지 않았습니다.
+- **JUnit:** 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`), 설치된 터미널 저장 형식(`TerminalBlockDataTest`), 설치 가능 판정(`TerminalItemsTest`)
+- **실제 서버 테스트:** Paper 26.3 build 240에서 1번과 9번을 확인했습니다(콘솔에서 시작 → `stop` → 다시 시작). GC-303만 있을 때와 GC-304까지 넣은 뒤 각각 확인했습니다. 레시피 추가가 실패하면 시작이 실패하므로, 오류 없이 켜진 것이 두 레시피가 추가됐다는 뜻입니다. GC-305의 18~27번은 Paper 26.3 build 256에서 서바이벌·크리에이티브로 모두 통과했습니다. 2~8번과 10~17번은 아직 확인하지 않았습니다.
 
 | # | 시나리오 | 기대 결과 | 결과 |
 |---|---|---|---|
@@ -105,13 +165,29 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 | 11 | 바닐라 쇠창살 + Condensed Bone Meal, Terminal Frame + 바닐라 본밀 | 결과 없음 | 미확인 |
 | 12 | Frame 3개 묶음 + Condensed Bone Meal 3개 묶음 Shift 클릭 | Auto-Sell Terminal 3개, 재료 모두 소비 | 미확인 |
 | 13 | Frame + Condensed Bone Meal + 다른 아이템 1개 | 결과 없음 | 미확인 |
-| 14 | Auto-Sell Terminal 설치 시도 | 설치되지 않고 손에 남음 | 미확인 |
+| 14 | ~~Auto-Sell Terminal 설치 시도~~ | GC-305에서 18번으로 바뀜 | — |
 | 15 | Auto-Sell Terminal을 화로 연료 칸에 | 타지 않음 | 미확인 |
 | 16 | Crafter에 Frame + Condensed Bone Meal | 제작 안 함 | 미확인 |
 | 17 | 기존 응축 보호(GC-301): Condensed Bone Meal 9개로 뼈 블록 | 여전히 결과 없음 | 미확인 |
+| 18 | Auto-Sell Terminal 설치 | 통이 놓이고, 우클릭하면 "Auto-Sell Terminal" 제목의 27칸 창 | ✅ |
+| 19 | 손상된 Auto-Sell Terminal 설치 (아래 명령) | 설치되지 않고 손에 남음 | ✅ |
+| 20 | 일반 통 설치 | 바닐라 통 그대로(제목 "Barrel"), 21~25번 보호 없음 | ✅ |
+| 21 | 호퍼로 터미널 위·옆에서 넣기 | 터미널 재고로 들어감 | ✅ |
+| 22 | 터미널 아래에 호퍼, 호퍼 카트 | 꺼내지지 않음 | ✅ |
+| 23 | 재고 일부를 넣고 서바이벌로 부수기 | Auto-Sell Terminal 1개(inspect `Valid`) + 재고 전부, 일반 통·재고 중복 없음 | ✅ |
+| 24 | 23번 아이템으로 다시 설치 | 새 터미널, 재고 비어 있음 | ✅ |
+| 25 | 터미널 옆에서 TNT·크리퍼 폭발 | 터미널은 남고 주변 블록만 부서짐 | ✅ |
+| 26 | 재고를 넣은 채 서버 재시작 | 터미널 제목·재고 그대로, 다시 부수면 23번과 같음 | ✅ |
+| 27 | 크리에이티브로 부수기 | 터미널 아이템 없음, 재고만 떨어짐 | ✅ |
 
 6번에 쓸 철 블록은 OP가 PDC를 직접 써서 만듭니다. 판정은 `Unregistered`(커스텀 아이템)입니다.
 
 ```
 /give @s iron_block[custom_data={PublicBukkitValues:{"gamecore:item_id":"condensed_iron","gamecore:item_version":1}}]
+```
+
+19번에 쓸 손상된 Auto-Sell Terminal(버전 0이라 판정 `InvalidVersion`)도 OP가 PDC를 직접 써서 만듭니다.
+
+```
+/give @s barrel[custom_data={PublicBukkitValues:{"gamecore:item_id":"auto_sell_terminal","gamecore:item_version":0}}]
 ```
