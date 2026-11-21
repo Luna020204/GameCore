@@ -186,6 +186,8 @@ public final class ClaimCommand implements Listener {
             case OVERLAP -> "it overlaps an active claim.";
             case UNKNOWN_PLAYER -> "that player has no account here.";
             case INVALID_DURATION -> "a claim lasts 1 to " + ClaimService.MAX_DURATION.toDays() + " days.";
+            case TOO_MANY_CLAIMS -> "that player already has " + ClaimService.MAX_ACTIVE_CLAIMS + " active claims.";
+            case TOO_MUCH_AREA -> "that player's claims would cover more than " + ClaimService.MAX_TOTAL_AREA + " blocks.";
         };
     }
 

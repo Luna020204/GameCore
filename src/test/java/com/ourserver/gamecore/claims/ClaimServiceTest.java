@@ -138,6 +138,63 @@ class ClaimServiceTest {
         assertEquals(1, count());
     }
 
+    // --- GC-102 limits ---
+
+    @Test
+    void aFourthActiveClaimIsRefused() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            created(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+
+        assertRejected(ClaimService.Rejection.TOO_MANY_CLAIMS,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+        created(service(NOW).create(BOB, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+    }
+
+    @Test
+    void totalAreaMayReachButNotPass32768() throws Exception {
+        // 128 x 128 = 16,384, twice = 32,768 exactly.
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 127, 127), Duration.ofDays(3)));
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 200, 0, 327, 127), Duration.ofDays(3)));
+
+        assertRejected(ClaimService.Rejection.TOO_MUCH_AREA,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 400, 0, 400, 0), Duration.ofDays(3)));
+    }
+
+    @Test
+    void aSingleClaimLargerThanTheTotalIsRefused() throws Exception {
+        assertRejected(ClaimService.Rejection.TOO_MUCH_AREA,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 255, 128), Duration.ofDays(3)));
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 255, 127), Duration.ofDays(3)));
+    }
+
+    @Test
+    void expiredClaimsNoLongerCountTowardsTheLimits() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            created(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+        Instant later = NOW.plus(Duration.ofDays(3));
+
+        created(service(later).create(ALICE, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+    }
+
+    @Test
+    void concurrentClaimsOfOneOwnerStopAtThree() throws Exception {
+        List<CompletableFuture<ClaimService.CreateResult>> attempts = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            attempts.add(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+        long created = 0;
+        for (CompletableFuture<ClaimService.CreateResult> attempt : attempts) {
+            if (await(attempt) instanceof ClaimService.CreateResult.Created) {
+                created++;
+            }
+        }
+
+        assertEquals(3, created);
+        assertEquals(3, count());
+    }
+
     private ClaimService service(Instant now) {
         return new ClaimService(database, Clock.fixed(now, ZoneOffset.UTC));
     }

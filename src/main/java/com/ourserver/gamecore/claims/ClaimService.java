@@ -17,10 +17,18 @@ import java.util.concurrent.CompletionException;
  *
  * <p>Creating a claim is one {@code BEGIN IMMEDIATE} transaction that checks for overlapping active
  * claims and inserts, so two claims can never be created over the same ground at the same time.
- * Limits (GC-102), payment (GC-104), the starter voucher (GC-105) and the 30-minute lockout after an
- * expiry (GC-106) are added on top of this by later stories.
+ * The same transaction checks the owner's limits (GC-102, GDD 2.3): at most {@value #MAX_ACTIVE_CLAIMS}
+ * active claims and {@value #MAX_TOTAL_AREA} blocks across all of them, the new one included. Expired
+ * claims do not count. Payment (GC-104), the starter voucher (GC-105) and the 30-minute lockout after
+ * an expiry (GC-106) are added on top of this by later stories.
  */
 public final class ClaimService {
+
+    /** GDD 2.3: one account has at most this many active claims. */
+    public static final int MAX_ACTIVE_CLAIMS = 3;
+
+    /** GDD 2.3: all of one account's active claims together cover at most this many blocks. */
+    public static final long MAX_TOTAL_AREA = 32_768;
 
     /** The longest a claim can last in one go; the GDD's longest rental is 30 days. */
     public static final Duration MAX_DURATION = Duration.ofDays(30);
@@ -58,6 +66,11 @@ public final class ClaimService {
             if (!claims.playerExists(connection, owner)) {
                 throw new Refused(new CreateResult.Rejected(Rejection.UNKNOWN_PLAYER, "No player account has UUID " + owner));
             }
+            List<Claim> owned = claims.findActiveByOwner(connection, owner, now);
+            CreateResult.Rejected overLimit = checkLimits(owned, area);
+            if (overLimit != null) {
+                throw new Refused(overLimit);
+            }
             List<Claim> overlapping = claims.findActiveOverlapping(connection, area, now);
             if (!overlapping.isEmpty()) {
                 throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
@@ -71,6 +84,23 @@ public final class ClaimService {
                     ? CompletableFuture.completedFuture(refused.result)
                     : CompletableFuture.failedFuture(cause);
         });
+    }
+
+    /** The refusal if adding {@code area} to an owner's active claims breaks a limit, otherwise null. */
+    static CreateResult.Rejected checkLimits(List<Claim> activeOwned, ClaimArea area) {
+        if (activeOwned.size() >= MAX_ACTIVE_CLAIMS) {
+            return new CreateResult.Rejected(Rejection.TOO_MANY_CLAIMS,
+                    "Already has " + activeOwned.size() + " active claims (limit " + MAX_ACTIVE_CLAIMS + ")");
+        }
+        long total = area.area();
+        for (Claim claim : activeOwned) {
+            total += claim.area().area();
+        }
+        if (total > MAX_TOTAL_AREA) {
+            return new CreateResult.Rejected(Rejection.TOO_MUCH_AREA,
+                    "Active claims would cover " + total + " blocks (limit " + MAX_TOTAL_AREA + ")");
+        }
+        return null;
     }
 
     /** The claim active now over this block column, if any. */
@@ -101,7 +131,11 @@ public final class ClaimService {
         /** The owner has no player account. */
         UNKNOWN_PLAYER,
         /** Zero, negative, or longer than {@link #MAX_DURATION}. */
-        INVALID_DURATION
+        INVALID_DURATION,
+        /** The owner already has {@link #MAX_ACTIVE_CLAIMS} active claims. */
+        TOO_MANY_CLAIMS,
+        /** With this one the owner's active claims would cover more than {@link #MAX_TOTAL_AREA} blocks. */
+        TOO_MUCH_AREA
     }
 
     /** The outcome of {@link #create}. */

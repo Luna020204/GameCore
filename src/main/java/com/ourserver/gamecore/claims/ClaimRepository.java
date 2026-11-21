@@ -23,6 +23,9 @@ interface ClaimRepository {
     /** Whether a player account exists for this UUID. */
     boolean playerExists(Connection connection, UUID player) throws SQLException;
 
+    /** Claims of an owner active at {@code now}. */
+    List<Claim> findActiveByOwner(Connection connection, UUID owner, long now) throws SQLException;
+
     /** Every claim of an owner, active or expired, newest first. */
     List<Claim> findByOwner(Connection connection, UUID owner) throws SQLException;
 }

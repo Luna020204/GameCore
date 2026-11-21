@@ -26,6 +26,9 @@ final class SqliteClaimRepository implements ClaimRepository {
 
     private static final String BY_OWNER = COLUMNS + " WHERE owner_uuid = ? ORDER BY created_at DESC";
 
+    private static final String ACTIVE_BY_OWNER = COLUMNS
+            + " WHERE owner_uuid = ? AND created_at <= ? AND expires_at > ? ORDER BY created_at";
+
     @Override
     public void insert(Connection connection, Claim claim) throws SQLException {
         Objects.requireNonNull(claim, "claim");
@@ -73,6 +76,17 @@ final class SqliteClaimRepository implements ClaimRepository {
             try (ResultSet result = statement.executeQuery()) {
                 return result.next();
             }
+        }
+    }
+
+    @Override
+    public List<Claim> findActiveByOwner(Connection connection, UUID owner, long now) throws SQLException {
+        Objects.requireNonNull(owner, "owner");
+        try (PreparedStatement statement = connection.prepareStatement(ACTIVE_BY_OWNER)) {
+            statement.setString(1, owner.toString());
+            statement.setLong(2, now);
+            statement.setLong(3, now);
+            return read(statement);
         }
     }
 
