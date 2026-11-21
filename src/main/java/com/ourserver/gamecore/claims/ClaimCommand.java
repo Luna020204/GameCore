@@ -368,6 +368,8 @@ public final class ClaimCommand implements Listener {
             case NOT_OWNER -> "only the claim's owner can do that.";
             case STARTER_USED -> "your free starter claim was used already.";
             case STARTER_TOO_LARGE -> "a starter claim covers at most " + ClaimService.STARTER_MAX_AREA + " blocks.";
+            case LOCKED_OUT -> "a claim here expired less than " + ClaimService.LOCKOUT.toMinutes()
+                    + " minutes ago; nobody can claim this ground yet.";
         };
     }
 

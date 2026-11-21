@@ -41,6 +41,15 @@ public final class ClaimService {
     /** GDD 2.3: the free starter claim lasts this long. */
     public static final Duration STARTER_DURATION = Duration.ofDays(7);
 
+    /**
+     * GDD 2.5: after a claim expires, nobody, its old owner included, may claim any of its ground
+     * for this long. The ground can be looted meanwhile.
+     */
+    public static final Duration LOCKOUT = Duration.ofMinutes(30);
+
+    /** GDD 2.5: owners are warned this long before a claim expires. */
+    public static final Duration EXPIRY_WARNING = Duration.ofHours(24);
+
     /** The longest a claim can last in one go; the GDD's longest rental is 30 days. */
     public static final Duration MAX_DURATION = Duration.ofDays(30);
 
@@ -117,6 +126,12 @@ public final class ClaimService {
         if (!overlapping.isEmpty()) {
             throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
                     "Overlaps " + overlapping.size() + " active claim(s), first " + overlapping.getFirst().claimId()));
+        }
+        List<Claim> lockedOut = claims.findRecentlyExpiredOverlapping(connection, area, now - LOCKOUT.toMillis(), now);
+        if (!lockedOut.isEmpty()) {
+            long freeAt = lockedOut.getFirst().expiresAt() + LOCKOUT.toMillis();
+            throw new Refused(new CreateResult.Rejected(Rejection.LOCKED_OUT,
+                    "Expired claim ground is locked until " + freeAt + " (" + lockoutMinutesLeft(freeAt, now) + " min)"));
         }
         claims.insert(connection, claim);
     }
@@ -253,6 +268,19 @@ public final class ClaimService {
         /** The wallet refused the fee (usually not enough money); no claim was created or extended. */
         record NotPaid(Money price, String detail) implements PurchaseResult {
         }
+    }
+
+    /** Whole minutes until a lockout that ends at {@code freeAt} is over, rounded up. */
+    static long lockoutMinutesLeft(long freeAt, long now) {
+        return Math.max(1, Math.ceilDiv(freeAt - now, Duration.ofMinutes(1).toMillis()));
+    }
+
+    /**
+     * Whether an owner should be warned about a claim at {@code now}: it is still active and expires
+     * within {@link #EXPIRY_WARNING}.
+     */
+    public static boolean needsExpiryWarning(Claim claim, long now) {
+        return claim.isActiveAt(now) && claim.expiresAt() - now <= EXPIRY_WARNING.toMillis();
     }
 
     /** The refusal if adding {@code area} to an owner's active claims breaks a limit, otherwise null. */
@@ -396,7 +424,9 @@ public final class ClaimService {
         /** The starter voucher was used already. */
         STARTER_USED,
         /** A starter claim larger than {@link #STARTER_MAX_AREA} blocks. */
-        STARTER_TOO_LARGE
+        STARTER_TOO_LARGE,
+        /** Overlaps ground of a claim that expired less than {@link #LOCKOUT} ago. */
+        LOCKED_OUT
     }
 
     /** The outcome of {@link #create}. */
