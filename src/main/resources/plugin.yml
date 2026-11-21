@@ -18,3 +18,6 @@ permissions:
   gamecore.market:
     description: Allows viewing the server's current buy prices with /market
     default: true
+  gamecore.terminal:
+    description: Allows /terminal to view, pause and set the recipient of your Auto-Sell Terminals
+    default: true
