@@ -81,8 +81,9 @@ public final class GameCore extends JavaPlugin {
         // Feature modules register their listeners, commands and tasks here,
         // receiving customItems through their constructors.
         new CompressionModule(this, customItems).enable();
-        // Kept even if a later step fails, so onDisable removes its recipe.
-        terminal = new TerminalModule(this, customItems);
+        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
+        // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
+        terminal = new TerminalModule(this, customItems, services.sales(), sellable);
         terminal.enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
@@ -94,8 +95,7 @@ public final class GameCore extends JavaPlugin {
         BalanceCommand balance = new BalanceCommand(services.wallets(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> balance.register(event.registrar()));
         getServer().getPluginManager().registerEvents(balance, this);
-        SellCommand sell = new SellCommand(services.sales(), customItems.identifier(),
-                new SellableItems(CompressionRegistry.ofEnabled()), this);
+        SellCommand sell = new SellCommand(services.sales(), customItems.identifier(), sellable, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> sell.register(event.registrar()));
         getServer().getPluginManager().registerEvents(sell, this);
 

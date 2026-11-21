@@ -1,6 +1,6 @@
-# 터미널 (GC-303, GC-304, GC-305)
+# 터미널 (GC-303~GC-306)
 
-Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. 판매 주기(GC-306)는 아직 없어서, 설치한 터미널은 재고를 모으기만 하고 팔지는 않습니다.
+Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. **60초 판매 주기(GC-306)** 로 Registered Owner가 접속해 있는 동안 재고를 팝니다. Claim 권한·약탈(GC-307)과 크래시 복구(GC-308)는 아직 없습니다.
 
 ## 구성 요소
 
@@ -17,7 +17,8 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 | `TerminalBlocks` | 통 블록에서 `TerminalBlockData`를 읽고 씀 |
 | `TerminalBlockListener` | 터미널 설치와 철거 |
 | `TerminalProtectionListener` | 폭발·불·엔티티·호퍼 꺼내기로부터 설치된 터미널을 지킴 |
-| `TerminalModule` | 리스너 등록, 레시피 추가(`onEnable`)와 제거(`onDisable`) |
+| `TerminalSellCycle` | 60초마다 로드된 터미널의 재고를 `SellService`로 판매 |
+| `TerminalModule` | 리스너 등록, 레시피 추가와 판매 주기 시작(`onEnable`), 레시피 제거와 판매 주기 중지(`onDisable`) |
 
 ## Terminal Frame
 
@@ -140,6 +141,29 @@ GDD 4.3: 터미널마다 자체 입력 인벤토리 27칸이 있고, 호퍼로 �
 | R2. 크리에이티브 복사 | 크리에이티브 모드의 Ctrl+가운데 클릭은 블록 엔티티 데이터(PDC 포함)를 아이템으로 복사함 | 범위 밖(크리에이티브는 관리자만) |
 | R3. 다른 플러그인의 철거 | 이 플러그인을 거치지 않고 블록을 지우는 명령(`/setblock` 등)은 막지 않음 | 관리자 도구로 취급 |
 
+## 판매 주기 (GC-306)
+
+GDD 4.3: Registered Owner가 온라인일 때만 60초마다 판매하고, Payout Recipient에게 지급합니다. 수동 `/sell`과 같은 `SellService`, 같은 가격(`market.resources`)을 씁니다. 판매 처리 순서와 가격은 [docs/market.md](market.md)를 봅니다.
+
+- **주기:** 서버가 켜지고 60초 뒤부터 60초(1,200틱)마다 한 번, 메인 스레드에서 돕니다.
+- **대상:** 그 순간 **로드된 청크**에 있는 터미널 중 **Registered Owner가 접속 중**인 것. 청크가 언로드됐거나 소유자가 오프라인이면 팔지 않고, 나중에 몰아서 팔지도 않습니다(GDD 1장: 가상 소급 판매 없음).
+- **파는 것:** 27칸에서 `/sell`과 같은 규칙으로 서버가 사는 아이템(철 주괴·금 주괴·본밀 = 1, 정상 Tier 1 응축 = 576, 가격이 설정된 자원만). 나머지는 그대로 둡니다.
+- **지급:** Payout Recipient의 지갑에 MINT, reason `terminal.sell`, 거래 ID `terminal:<UUID>`. 수령자가 오프라인이어도 지갑이 있으면 지급됩니다(MS-63).
+- **순서:** 팔 아이템을 먼저 통에서 빼고 → 지급 → 결과 처리. 판매가 진행되는 동안 호퍼가 넣는 아이템은 다음 주기에 팔립니다. 같은 아이템을 두 번 팔지 않습니다.
+- **터미널당 하나:** 이전 판매가 끝나지 않았으면 그 주기는 건너뜁니다.
+- **거절**(1 minor 미만, 지갑 거절 등): 아이템을 같은 터미널에 되돌리고, 넘치거나 그 사이 터미널이 부서졌으면 그 자리에 떨어뜨립니다. INFO 로그를 남깁니다.
+- **실패(예외):** 같은 거래 ID로 한 번 재시도(두 번 지급 안 함). 또 실패하면 아이템을 보류하고 SEVERE 로그에 거래 ID와 아이템을 남깁니다(`/sell`의 M3와 같음).
+- **손상된 터미널**(`Corrupt`)은 보호되지만 팔지 않습니다.
+- 소유자에게 판매 알림은 보내지 않습니다. 마지막 판매 금액·시간 조회 같은 UI는 후속(GDD 4.5)입니다.
+
+### 위험
+
+| 위험 | 내용 |
+|---|---|
+| S1. 아이템과 지급이 원자적이지 않음 | `/sell`의 M1과 같습니다. 아이템을 뺀 뒤 커밋 전에 서버가 꺼지면 통 저장 시점에 따라 유실·복제가 가능합니다. GC-308에서 다룹니다 |
+| S2. 판매 중 서버 종료 | 지급이 끝나기 전에 플러그인이 꺼지면 결과 처리가 즉시 실행되지만, 거절된 아이템을 되돌릴 때 월드가 이미 내려가고 있으면 실패할 수 있습니다. 판매는 수 밀리초라 범위가 좁습니다 |
+| S3. 로드된 청크 전체 확인 | 60초마다 로드된 모든 청크의 통을 확인합니다. 베타 규모에서는 문제없지만, 터미널이 아주 많아지면 터미널 목록을 따로 두는 방식으로 바꿉니다 |
+
 ## 레시피 등록과 제거
 
 - `TerminalModule.enable()`이 `onEnable`에서 두 레시피를 추가합니다. 같은 키의 레시피가 남아 있으면 먼저 지웁니다. 추가에 실패하면 예외가 나서 플러그인 시작이 실패합니다.
@@ -147,7 +171,7 @@ GDD 4.3: 터미널마다 자체 입력 인벤토리 27칸이 있고, 호퍼로 �
 
 ## 테스트
 
-- **JUnit:** 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`), 설치된 터미널 저장 형식(`TerminalBlockDataTest`), 설치 가능 판정(`TerminalItemsTest`)
+- **JUnit:** 판매 주기 판정(`TerminalSellCycleTest`), 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`), 설치된 터미널 저장 형식(`TerminalBlockDataTest`), 설치 가능 판정(`TerminalItemsTest`)
 - **실제 서버 테스트:** Paper 26.3 build 240에서 1번과 9번을 확인했습니다(콘솔에서 시작 → `stop` → 다시 시작). GC-303만 있을 때와 GC-304까지 넣은 뒤 각각 확인했습니다. 레시피 추가가 실패하면 시작이 실패하므로, 오류 없이 켜진 것이 두 레시피가 추가됐다는 뜻입니다. GC-305의 18~27번은 Paper 26.3 build 256에서 서바이벌·크리에이티브로 모두 통과했습니다. 2~8번과 10~17번은 아직 확인하지 않았습니다.
 
 | # | 시나리오 | 기대 결과 | 결과 |

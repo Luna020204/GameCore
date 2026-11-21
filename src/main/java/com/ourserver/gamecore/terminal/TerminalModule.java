@@ -1,6 +1,8 @@
 package com.ourserver.gamecore.terminal;
 
+import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItems;
+import com.ourserver.gamecore.economy.SellService;
 import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
@@ -18,7 +20,8 @@ import java.util.Objects;
  * registry is frozen and calls {@link #enable()}; {@code onDisable} calls {@link #disable()}.
  * Listeners are unregistered by the server when the plugin is disabled, but recipes are not, so
  * the terminal recipes are removed here. Placed terminals keep their data in the barrel's PDC
- * ({@link TerminalBlocks}); terminals do not use the database or permissions yet.
+ * ({@link TerminalBlocks}). Every 60 seconds {@link TerminalSellCycle} sells their stock through the
+ * shared {@link SellService}; it is stopped in {@link #disable()}. Permissions are not used yet.
  */
 public final class TerminalModule {
 
@@ -26,10 +29,15 @@ public final class TerminalModule {
     private final CustomItems items;
     private final NamespacedKey frameRecipeKey;
     private final NamespacedKey terminalRecipeKey;
+    private final SellService sales;
+    private final SellableItems sellable;
+    private TerminalSellCycle sellCycle;
 
-    public TerminalModule(Plugin plugin, CustomItems items) {
+    public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.items = Objects.requireNonNull(items, "items");
+        this.sales = Objects.requireNonNull(sales, "sales");
+        this.sellable = Objects.requireNonNull(sellable, "sellable");
         this.frameRecipeKey = new NamespacedKey(plugin, TerminalFrameRecipe.KEY);
         this.terminalRecipeKey = new NamespacedKey(plugin, AutoSellTerminalRecipe.KEY);
     }
@@ -43,6 +51,8 @@ public final class TerminalModule {
         TerminalBlocks blocks = new TerminalBlocks(plugin);
         plugins.registerEvents(new TerminalBlockListener(plugin, blocks, items.identifier(), items.factory()), plugin);
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
+        sellCycle = new TerminalSellCycle(plugin, blocks, items.identifier(), sellable, sales);
+        sellCycle.start();
 
         for (Recipe recipe : List.of(frameRecipe(), terminalRecipe())) {
             NamespacedKey key = ((Keyed) recipe).getKey();
@@ -54,8 +64,12 @@ public final class TerminalModule {
         }
     }
 
-    /** Removes the recipes. Safe to call more than once. */
+    /** Stops the sell cycle and removes the recipes. Safe to call more than once. */
     public void disable() {
+        if (sellCycle != null) {
+            sellCycle.stop();
+            sellCycle = null;
+        }
         Server server = plugin.getServer();
         server.removeRecipe(frameRecipeKey);
         server.removeRecipe(terminalRecipeKey);
