@@ -35,7 +35,7 @@ class EconomyPackageStructureTest {
             MarketResource.class, MarketSale.class, MarketSupply.class,
             PriceCurve.class, PricingEngine.class, MarketSettings.class, SellService.class, SaleQuote.class,
             SaleResult.class, SaleResult.Sold.class, SaleResult.AlreadySold.class, SaleResult.Rejected.class,
-            SaleRejection.class);
+            SaleRejection.class, MarketBoard.class, MarketPrice.class, MarketPrice.Trend.class);
 
     @Test
     void economyUsesNoServerApiAndNoFloatingPoint() throws IOException {

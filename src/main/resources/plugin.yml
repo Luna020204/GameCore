@@ -15,3 +15,6 @@ permissions:
   gamecore.sell:
     description: Allows players to sell resources to the server with /sell
     default: true
+  gamecore.market:
+    description: Allows viewing the server's current buy prices with /market
+    default: true

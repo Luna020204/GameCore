@@ -1,6 +1,7 @@
 package com.ourserver.gamecore;
 
 import com.ourserver.gamecore.command.BalanceCommand;
+import com.ourserver.gamecore.command.MarketCommand;
 import com.ourserver.gamecore.command.SellCommand;
 import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItemKeys;
@@ -98,6 +99,8 @@ public final class GameCore extends JavaPlugin {
         SellCommand sell = new SellCommand(services.sales(), customItems.identifier(), sellable, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> sell.register(event.registrar()));
         getServer().getPluginManager().registerEvents(sell, this);
+        MarketCommand market = new MarketCommand(services.marketBoard(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);

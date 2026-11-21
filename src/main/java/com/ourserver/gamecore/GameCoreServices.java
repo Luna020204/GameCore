@@ -8,6 +8,7 @@ import com.ourserver.gamecore.database.DatabaseStartupException;
 import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
+import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketSettings;
 import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
@@ -37,10 +38,11 @@ import java.util.logging.Logger;
  * @param loginHandler            records logins and decides whether they may continue
  * @param wallets                 wallet balances and transactions
  * @param sales                   server purchases: /sell and the auto-sell terminals
+ * @param marketBoard             public buy prices for /market
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
-                        SellService sales) {
+                        SellService sales, MarketBoard marketBoard) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -69,7 +71,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales());
+                    economy.sales(), economy.marketBoard());
         });
     }
 
