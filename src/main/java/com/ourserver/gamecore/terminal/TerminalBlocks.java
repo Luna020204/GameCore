@@ -30,10 +30,17 @@ final class TerminalBlocks {
 
     private final Map<String, NamespacedKey> keys = new HashMap<>();
 
+    final NamespacedKey reservationKey;
+
     TerminalBlocks(Plugin plugin) {
+        reservationKey = new NamespacedKey(plugin, "reserved_sale");
         Objects.requireNonNull(plugin, "plugin");
         FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
         STATUS_FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
+    }
+
+    boolean reserved(Inventory inventory) {
+        return inventory.getHolder(false) instanceof Barrel barrel && barrel.getPersistentDataContainer().has(reservationKey);
     }
 
     /** A terminal's paused flag and last sale; {@link TerminalStatus#NEW} when none is stored. */
@@ -51,6 +58,11 @@ final class TerminalBlocks {
         if (!(block.getState() instanceof Barrel barrel)) {
             return false;
         }
+        storeStatus(barrel, status);
+        return barrel.update(true, false);
+    }
+
+    void storeStatus(Barrel barrel, TerminalStatus status) {
         PersistentDataContainer pdc = barrel.getPersistentDataContainer();
         status.encode().forEach((field, value) -> {
             if (value == null) {
@@ -59,7 +71,6 @@ final class TerminalBlocks {
                 pdc.set(keys.get(field), PersistentDataType.STRING, value);
             }
         });
-        return barrel.update(true, false);
     }
 
     /** What a block holds: {@code NotTerminal} for anything but a marked barrel. */

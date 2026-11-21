@@ -6,7 +6,6 @@ import com.ourserver.gamecore.economy.MarketResource;
 import com.ourserver.gamecore.economy.Reason;
 import com.ourserver.gamecore.economy.SaleResult;
 import com.ourserver.gamecore.economy.SellService;
-import com.ourserver.gamecore.economy.TransactionId;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -18,6 +17,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.persistence.PersistentDataType;
+import com.google.common.hash.Hashing;
+import java.util.HashMap;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -36,19 +38,7 @@ import java.util.logging.Logger;
  * chunk whose Registered Owner is online sells what it can from its 27 slots through
  * {@link SellService}, the same service as {@code /sell}, and its Payout Recipient is paid.
  *
- * <ul>
- *   <li>Only loaded chunks are visited, and only at that moment: an unloaded chunk or an offline
- *       owner sells nothing, and nothing is sold later to make up for it.</li>
- *   <li>The sellable stacks are taken out of the barrel on the main thread before the payout, so a
- *       hopper or a player can never take or sell them twice. Items the server does not buy stay.</li>
- *   <li>Refused (too small, wallet refused): the items go back into the barrel, or drop at its place
- *       if it was broken or is full.</li>
- *   <li>Failed: retried once with the same transaction ID, which never pays twice. If that fails too,
- *       the items are kept back and logged for an admin, as for {@code /sell} (risk M1-M3 in
- *       docs/market.md).</li>
- *   <li>A terminal has at most one sale running; paused and corrupt terminals are skipped. A
- *       sale's amount and time are kept on the terminal for {@code /terminal info}.</li>
- * </ul>
+ * A sale reserves the original stacks in the barrel until its ledger outcome is known.
  */
 final class TerminalSellCycle implements Runnable {
 
@@ -95,135 +85,125 @@ final class TerminalSellCycle implements Runnable {
     @Override
     public void run() {
         for (World world : plugin.getServer().getWorlds()) {
+            List<Runnable> payments = new ArrayList<>();
             for (Chunk chunk : world.getLoadedChunks()) {
                 for (BlockState state : chunk.getTileEntities(block -> block.getType() == Material.BARREL, false)) {
                     if (state instanceof Barrel barrel) {
-                        sellFrom(barrel);
+                        try {
+                            prepare(barrel, payments);
+                        } catch (RuntimeException e) {
+                            logger.log(Level.SEVERE, "Cannot prepare terminal sale at " + barrel.getLocation(), e);
+                        }
                     }
                 }
             }
+            if (!payments.isEmpty()) {
+                // Paper waits for the chunk writer. A restart must see the reservation before SQLite can pay.
+                try {
+                    world.save(true);
+                } catch (RuntimeException failure) {
+                    logger.log(Level.SEVERE, "Terminal reservations could not be flushed in " + world.getName(), failure);
+                    continue;
+                }
+                payments.forEach(Runnable::run);
+            }
         }
     }
 
-    private void sellFrom(Barrel barrel) {
-        if (!(blocks.read(barrel) instanceof TerminalBlockData.Decoded.Terminal terminal)) {
-            return; // a plain barrel, or a corrupt terminal that is protected but never sells
-        }
+    private void prepare(Barrel barrel, List<Runnable> payments) {
+        if (!(blocks.read(barrel) instanceof TerminalBlockData.Decoded.Terminal terminal)) return;
         TerminalBlockData data = terminal.data();
-        if (!shouldSell(plugin.getServer().getPlayer(data.registeredOwner()) != null,
-                blocks.readStatus(barrel).paused(), selling.contains(data.terminalId()))) {
+        if (selling.contains(data.terminalId())) return;
+        var pdc = barrel.getPersistentDataContainer();
+        ReservedSale sale;
+        if (pdc.has(blocks.reservationKey)) {
+            sale = ReservedSale.decode(pdc.get(blocks.reservationKey, PersistentDataType.STRING));
+        } else {
+            if (!shouldSell(plugin.getServer().getPlayer(data.registeredOwner()) != null,
+                    blocks.readStatus(barrel).paused(), false)) return;
+            Map<Integer, String> slots = new HashMap<>();
+            Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
+            ItemStack[] stock = barrel.getInventory().getContents();
+            for (int slot = 0; slot < stock.length; slot++) {
+                ItemStack item = stock[slot];
+                if (item == null || item.isEmpty()) continue;
+                var found = sellable.classify(item.getType(), item.getAmount(), identifier.identify(item))
+                        .filter(entry -> sales.buys(entry.resource()));
+                if (found.isPresent()) {
+                    slots.put(slot, fingerprint(item));
+                    quantities.merge(found.get().resource(), found.get().rawQuantity(), Math::addExact);
+                }
+            }
+            if (slots.isEmpty()) return;
+            sale = new ReservedSale(UUID.randomUUID(), data.payoutRecipient(), slots, quantities);
+            Barrel snapshot = (Barrel) barrel.getBlock().getState();
+            snapshot.getPersistentDataContainer().set(blocks.reservationKey, PersistentDataType.STRING, sale.encode());
+            if (!snapshot.update(false, false)) return;
+        }
+        if (!matches(barrel.getInventory(), sale)) {
+            logger.severe("Reserved stock mismatch for sale " + sale.id() + " at " + barrel.getLocation());
             return;
         }
-        Inventory stock = barrel.getInventory();
-        List<ItemStack> taken = new ArrayList<>();
-        Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
-        ItemStack[] contents = stock.getContents();
-        for (int slot = 0; slot < contents.length; slot++) {
-            ItemStack item = contents[slot];
-            if (item == null || item.isEmpty()) {
-                continue;
-            }
-            var found = sellable.classify(item.getType(), item.getAmount(), identifier.identify(item))
-                    .filter(sale -> sales.buys(sale.resource()));
-            if (found.isPresent()) {
-                taken.add(item.clone());
-                quantities.merge(found.get().resource(), found.get().rawQuantity(), Math::addExact);
-                stock.setItem(slot, null);
-            }
-        }
-        if (taken.isEmpty()) {
-            return;
-        }
-        selling.add(data.terminalId());
         Location place = barrel.getLocation();
-        TransactionId transaction = TransactionId.of("terminal:" + UUID.randomUUID());
-        sell(data, place, transaction, quantities, taken, true);
+        payments.add(() -> submit(data.terminalId(), place, sale));
     }
 
-    private void sell(TerminalBlockData data, Location place, TransactionId transaction,
-                      Map<MarketResource, Long> quantities, List<ItemStack> taken, boolean firstTry) {
+    private static String fingerprint(ItemStack item) {
+        return Hashing.sha256().hashBytes(item.serializeAsBytes()).toString();
+    }
+
+    private static boolean matches(Inventory inventory, ReservedSale sale) {
+        return sale.slots().entrySet().stream().allMatch(entry -> {
+            ItemStack item = inventory.getItem(entry.getKey());
+            return item != null && !item.isEmpty() && fingerprint(item).equals(entry.getValue());
+        });
+    }
+
+    private void submit(UUID terminalId, Location place, ReservedSale sale) {
+        if (!selling.add(terminalId)) return;
         CompletableFuture<SaleResult> future;
         try {
-            future = sales.sell(transaction, data.payoutRecipient(), quantities, REASON);
+            future = sales.sell(sale.transaction(), sale.recipient(), sale.quantities(), REASON);
         } catch (RuntimeException e) {
             future = CompletableFuture.failedFuture(e);
         }
-        String terminalLocation = describe(place);
-        String removedStock = describe(taken);
         future.whenComplete((result, failure) -> {
-            if (!completions.add(() -> finish(data, place, transaction, quantities, taken, result, failure, firstTry))) {
-                if (failure != null || result instanceof SaleResult.Rejected) {
-                    logger.log(Level.SEVERE, "Terminal " + data.terminalId() + " sale " + transaction.value()
-                            + " at " + terminalLocation + " finished after shutdown; check the ledger before returning "
-                            + removedStock, failure);
+            if (!completions.add(() -> {
+                selling.remove(terminalId);
+                if (failure != null) {
+                    logger.log(Level.WARNING, "Will retry reserved sale " + sale.id(), failure);
+                    return;
                 }
-                return;
-            }
+                finish(terminalId, place, sale, result);
+            })) return;
             try {
                 plugin.getServer().getScheduler().runTask(plugin, completions::drain);
             } catch (IllegalPluginAccessException disabled) {
-                // onDisable drains these completions on the server thread after closing the database.
+                // Shutdown drains the queue. Later results are recovered from the barrel.
             }
         });
     }
 
-    private void finish(TerminalBlockData data, Location place, TransactionId transaction,
-                        Map<MarketResource, Long> quantities, List<ItemStack> taken, SaleResult result,
-                        Throwable failure, boolean firstTry) {
-        if (failure != null) {
-            if (firstTry && plugin.isEnabled()) {
-                logger.log(Level.WARNING, "Terminal " + data.terminalId() + " sale " + transaction.value()
-                        + " failed; retrying with the same transaction ID", failure);
-                sell(data, place, transaction, quantities, taken, false);
-                return;
-            }
-            selling.remove(data.terminalId());
-            logger.log(Level.SEVERE, "Terminal " + data.terminalId() + " sale " + transaction.value() + " at "
-                    + describe(place) + " could not be confirmed; these items were kept back: "
-                    + describe(taken) + ". Check the ledger for this transaction ID before returning them.", failure);
-            return;
-        }
-        selling.remove(data.terminalId());
-        if (result instanceof SaleResult.Sold sold) {
-            recordSale(data, place, sold.total().minor(), sold.entry().createdAt());
-        }
-        if (result instanceof SaleResult.Rejected rejected) {
-            logger.info("Terminal " + data.terminalId() + " at " + describe(place) + " could not sell ("
-                    + rejected.reason() + ": " + rejected.detail() + "); its items were put back");
-            putBack(data, place, taken);
-        }
-    }
-
-    // Back into the same terminal if it is still there; whatever does not fit, or everything if it
-    // was broken in the meantime, drops at its place.
-    private void putBack(TerminalBlockData data, Location place, List<ItemStack> items) {
+    private void finish(UUID terminalId, Location place, ReservedSale sale, SaleResult result) {
         World world = place.getWorld();
-        if (world == null) {
-            logger.severe("Terminal " + data.terminalId() + " is in an unloaded world; could not return " + describe(items));
-            return;
+        if (world == null || !world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4)) return;
+        if (!(place.getBlock().getState() instanceof Barrel snapshot)
+                || !(blocks.read(snapshot) instanceof TerminalBlockData.Decoded.Terminal terminal)
+                || !terminal.data().terminalId().equals(terminalId)) return;
+        var pdc = snapshot.getPersistentDataContainer();
+        if (!sale.encode().equals(pdc.get(blocks.reservationKey, PersistentDataType.STRING))
+                || !matches(snapshot.getSnapshotInventory(), sale)) return;
+        var entry = switch (result) {
+            case SaleResult.Sold sold -> sold.entry();
+            case SaleResult.AlreadySold already -> already.entry();
+            case SaleResult.Rejected ignored -> null;
+        };
+        if (entry != null) {
+            sale.slots().keySet().forEach(slot -> snapshot.getSnapshotInventory().clear(slot));
+            blocks.storeStatus(snapshot, blocks.readStatus(snapshot).withSale(entry.amount().minor(), entry.createdAt()));
         }
-        List<ItemStack> leftover = new ArrayList<>(items);
-        if (world.getBlockAt(place).getState(false) instanceof Barrel barrel
-                && blocks.read(barrel) instanceof TerminalBlockData.Decoded.Terminal terminal
-                && terminal.data().terminalId().equals(data.terminalId())) {
-            leftover = new ArrayList<>(barrel.getInventory().addItem(items.toArray(ItemStack[]::new)).values());
-        }
-        Location center = place.toCenterLocation();
-        leftover.forEach(item -> world.dropItemNaturally(center, item));
-    }
-
-    // For /terminal info. Only if the same terminal is still there; a sale is never undone for this.
-    private void recordSale(TerminalBlockData data, Location place, long minor, long at) {
-        World world = place.getWorld();
-        if (world == null || !world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4)) {
-            return;
-        }
-        var block = world.getBlockAt(place);
-        if (block.getState(false) instanceof Barrel barrel
-                && blocks.read(barrel) instanceof TerminalBlockData.Decoded.Terminal terminal
-                && terminal.data().terminalId().equals(data.terminalId())) {
-            blocks.writeStatus(block, blocks.readStatus(barrel).withSale(minor, at));
-        }
+        pdc.remove(blocks.reservationKey);
+        snapshot.update(false, false);
     }
 
     /** A terminal sells when its Registered Owner is online, it is not paused, and no sale is running. */
@@ -231,16 +211,4 @@ final class TerminalSellCycle implements Runnable {
         return ownerOnline && !paused && !saleRunning;
     }
 
-    private static String describe(Location place) {
-        return (place.getWorld() == null ? "?" : place.getWorld().getName()) + " "
-                + place.getBlockX() + "," + place.getBlockY() + "," + place.getBlockZ();
-    }
-
-    private static String describe(List<ItemStack> items) {
-        List<String> parts = new ArrayList<>();
-        for (ItemStack item : items) {
-            parts.add(item.getAmount() + "x " + item.getType().getKey().getKey());
-        }
-        return String.join(", ", parts);
-    }
 }

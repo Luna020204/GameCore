@@ -34,6 +34,24 @@ final class TerminalProtectionListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    void onBreak(org.bukkit.event.block.BlockBreakEvent event) {
+        if (event.getBlock().getState(false) instanceof org.bukkit.block.Barrel barrel
+                && barrel.getPersistentDataContainer().has(blocks.reservationKey)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    void onClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (blocks.reserved(event.getView().getTopInventory())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (blocks.reserved(event.getView().getTopInventory())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void onEntityExplode(EntityExplodeEvent event) {
         event.blockList().removeIf(blocks::isTerminal);
     }
@@ -59,7 +77,7 @@ final class TerminalProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void onMoveItem(InventoryMoveItemEvent event) {
-        if (blocks.isTerminal(event.getSource())) {
+        if (blocks.isTerminal(event.getSource()) || blocks.reserved(event.getDestination())) {
             event.setCancelled(true);
         }
     }
