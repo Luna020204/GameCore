@@ -32,6 +32,9 @@ final class SqliteClaimRepository implements ClaimRepository {
 
     private static final String REMOVE_MEMBER = "DELETE FROM claim_members WHERE claim_id = ? AND player_uuid = ?";
 
+    private static final String EXTEND =
+            "UPDATE claims SET expires_at = ? WHERE claim_id = ? AND created_at <= ? AND expires_at > ?";
+
     private static final String PLAYER_EXISTS = "SELECT 1 FROM players WHERE player_uuid = ?";
 
     private static final String BY_OWNER = COLUMNS + " WHERE owner_uuid = ? ORDER BY created_at DESC";
@@ -123,6 +126,17 @@ final class SqliteClaimRepository implements ClaimRepository {
         try (PreparedStatement statement = connection.prepareStatement(REMOVE_MEMBER)) {
             statement.setString(1, claimId.toString());
             statement.setString(2, player.toString());
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public boolean extendExpiry(Connection connection, UUID claimId, long newExpiresAt, long now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(EXTEND)) {
+            statement.setLong(1, newExpiresAt);
+            statement.setString(2, claimId.toString());
+            statement.setLong(3, now);
+            statement.setLong(4, now);
             return statement.executeUpdate() > 0;
         }
     }

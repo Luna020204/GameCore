@@ -35,6 +35,9 @@ interface ClaimRepository {
     /** Removes a player from a claim; false if they were not a member. */
     boolean removeMember(Connection connection, UUID claimId, UUID player) throws SQLException;
 
+    /** Moves an active claim's expiry; false if it was not active at {@code now} any more. */
+    boolean extendExpiry(Connection connection, UUID claimId, long newExpiresAt, long now) throws SQLException;
+
     /** Every claim of an owner, active or expired, newest first. */
     List<Claim> findByOwner(Connection connection, UUID owner) throws SQLException;
 }

@@ -72,7 +72,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             awaitLedgerTypeCheck(economy.verifyLedgerTypes(), databaseSettings.startupTimeout());
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
-            ClaimService claims = new ClaimService(database, clock);
+            ClaimService claims = new ClaimService(database, clock, economy.wallets());
             awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
             logger.info("Loaded " + claims.index().size() + " active claim(s) for protection");
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
