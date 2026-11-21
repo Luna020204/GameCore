@@ -15,18 +15,19 @@ import org.bukkit.block.Barrel;
 import org.bukkit.block.BlockState;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -61,7 +62,8 @@ final class TerminalSellCycle implements Runnable {
     private final SellableItems sellable;
     private final SellService sales;
     private final Logger logger;
-    private final Set<UUID> selling = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> selling = new HashSet<>();
+    private final TerminalSaleCompletions completions = new TerminalSaleCompletions();
     private BukkitTask task;
 
     TerminalSellCycle(Plugin plugin, TerminalBlocks blocks, CustomItemIdentifier identifier, SellableItems sellable,
@@ -83,6 +85,11 @@ final class TerminalSellCycle implements Runnable {
             task.cancel();
             task = null;
         }
+    }
+
+    void finishShutdown() {
+        completions.close();
+        completions.drain();
     }
 
     @Override
@@ -141,12 +148,21 @@ final class TerminalSellCycle implements Runnable {
         } catch (RuntimeException e) {
             future = CompletableFuture.failedFuture(e);
         }
+        String terminalLocation = describe(place);
+        String removedStock = describe(taken);
         future.whenComplete((result, failure) -> {
-            Runnable finish = () -> finish(data, place, transaction, quantities, taken, result, failure, firstTry);
+            if (!completions.add(() -> finish(data, place, transaction, quantities, taken, result, failure, firstTry))) {
+                if (failure != null || result instanceof SaleResult.Rejected) {
+                    logger.log(Level.SEVERE, "Terminal " + data.terminalId() + " sale " + transaction.value()
+                            + " at " + terminalLocation + " finished after shutdown; check the ledger before returning "
+                            + removedStock, failure);
+                }
+                return;
+            }
             try {
-                plugin.getServer().getScheduler().runTask(plugin, finish);
-            } catch (RuntimeException e) {
-                finish.run(); // the plugin is being disabled
+                plugin.getServer().getScheduler().runTask(plugin, completions::drain);
+            } catch (IllegalPluginAccessException disabled) {
+                // onDisable drains these completions on the server thread after closing the database.
             }
         });
     }
@@ -163,7 +179,7 @@ final class TerminalSellCycle implements Runnable {
             }
             selling.remove(data.terminalId());
             logger.log(Level.SEVERE, "Terminal " + data.terminalId() + " sale " + transaction.value() + " at "
-                    + describe(place) + " failed twice; its payout is unknown, so these items were kept back: "
+                    + describe(place) + " could not be confirmed; these items were kept back: "
                     + describe(taken) + ". Check the ledger for this transaction ID before returning them.", failure);
             return;
         }

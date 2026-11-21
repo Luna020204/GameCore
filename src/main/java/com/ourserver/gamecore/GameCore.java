@@ -124,11 +124,17 @@ public final class GameCore extends JavaPlugin {
         getServer().getScheduler().cancelTasks(this);
         if (terminal != null) {
             terminal.disable();
-            terminal = null;
         }
         customItems = null;
         permissions = null;
-        closeServices();
+        try {
+            closeServices();
+        } finally {
+            if (terminal != null) {
+                terminal.finishShutdown();
+                terminal = null;
+            }
+        }
         getLogger().info("GameCore disabled");
     }
 

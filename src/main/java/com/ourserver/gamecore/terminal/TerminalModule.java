@@ -74,11 +74,18 @@ public final class TerminalModule {
     public void disable() {
         if (sellCycle != null) {
             sellCycle.stop();
-            sellCycle = null;
         }
         Server server = plugin.getServer();
         server.removeRecipe(frameRecipeKey);
         server.removeRecipe(terminalRecipeKey);
+    }
+
+    /** Applies completed sales on the server thread once the database has finished shutting down. */
+    public void finishShutdown() {
+        if (sellCycle != null) {
+            sellCycle.finishShutdown();
+            sellCycle = null;
+        }
     }
 
     private ShapedRecipe frameRecipe() {
