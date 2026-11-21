@@ -219,7 +219,7 @@ public final class SellCommand implements Listener {
         }
         busy.remove(id);
         switch (result) {
-            case SaleResult.Sold sold -> tell(id, sold(sold));
+            case SaleResult.Sold sold -> tell(id, sold(quantities, sold));
             case SaleResult.AlreadySold already -> tell(id, MINI_MESSAGE.deserialize("<green>Sold for <amount> coins.",
                     Placeholder.unparsed("amount", already.entry().amount().format())));
             case SaleResult.Rejected rejected -> {
@@ -242,7 +242,7 @@ public final class SellCommand implements Listener {
         int line = 0;
         for (Map.Entry<MarketResource, Money> part : quote.parts().entrySet()) {
             text.append("\n<gray>- <r").append(line).append(">: <a").append(line).append("> coins");
-            resolvers.add(Placeholder.unparsed("r" + line, part.getKey().code()));
+            resolvers.add(Placeholder.unparsed("r" + line, displayName(part.getKey())));
             resolvers.add(Placeholder.unparsed("a" + line, part.getValue().format()));
             line++;
         }
@@ -251,8 +251,33 @@ public final class SellCommand implements Listener {
                 net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(resolvers)));
     }
 
-    private static Component sold(SaleResult.Sold sold) {
-        return MINI_MESSAGE.deserialize("<green>Sold for <amount> coins.", Placeholder.unparsed("amount", sold.total().format()));
+    // Says what was sold, not just the total: a playtest showed players selling the stack in their
+    // hand without noticing it was not the one they meant.
+    private static Component sold(Map<MarketResource, Long> quantities, SaleResult.Sold sold) {
+        List<net.kyori.adventure.text.minimessage.tag.resolver.TagResolver> resolvers = new ArrayList<>();
+        StringBuilder text = new StringBuilder("<green>Sold for <total> coins:");
+        resolvers.add(Placeholder.unparsed("total", sold.total().format()));
+        List<String> lines = soldLines(quantities, sold.parts());
+        for (int i = 0; i < lines.size(); i++) {
+            text.append("\n<gray>- <l").append(i).append(">");
+            resolvers.add(Placeholder.unparsed("l" + i, lines.get(i)));
+        }
+        return MINI_MESSAGE.deserialize(text.toString(),
+                net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(resolvers));
+    }
+
+    /** One line per resource sold, such as {@code 64 bone meal: 2.55 coins}. Condensed items count as raw. */
+    static List<String> soldLines(Map<MarketResource, Long> quantities, Map<MarketResource, Money> parts) {
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<MarketResource, Money> part : new EnumMap<>(parts).entrySet()) {
+            long quantity = quantities.getOrDefault(part.getKey(), 0L);
+            lines.add(quantity + " " + displayName(part.getKey()) + ": " + part.getValue().format() + " coins");
+        }
+        return lines;
+    }
+
+    static String displayName(MarketResource resource) {
+        return resource.code().replace('_', ' ');
     }
 
     static String explain(SaleResult.Rejected rejected) {

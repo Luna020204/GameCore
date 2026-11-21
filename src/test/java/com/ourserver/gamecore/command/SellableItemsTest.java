@@ -64,6 +64,16 @@ class SellableItemsTest {
         assertEquals("market.sell", SellCommand.REASON.code());
     }
 
+    @Test
+    void saleMessagesSayWhatWasSold() {
+        assertEquals(java.util.List.of("640 iron: 1919.30 coins", "576 bone meal: 23.02 coins"),
+                SellCommand.soldLines(
+                        java.util.Map.of(MarketResource.IRON, 640L, MarketResource.BONE_MEAL, 576L),
+                        java.util.Map.of(MarketResource.BONE_MEAL, com.ourserver.gamecore.economy.Money.ofMinor(2302),
+                                MarketResource.IRON, com.ourserver.gamecore.economy.Money.ofMinor(191930))));
+        assertEquals("bone meal", SellCommand.displayName(MarketResource.BONE_MEAL));
+    }
+
     private static Optional<SellableItems.Sellable> sellable(MarketResource resource, long raw) {
         return Optional.of(new SellableItems.Sellable(resource, raw));
     }
