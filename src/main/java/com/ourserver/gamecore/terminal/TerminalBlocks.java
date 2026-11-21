@@ -29,6 +29,7 @@ final class TerminalBlocks {
             TerminalStatus.LAST_SALE_AT);
 
     private final Map<String, NamespacedKey> keys = new HashMap<>();
+    private final NamespacedKey claimKey;
 
     final NamespacedKey reservationKey;
 
@@ -37,10 +38,26 @@ final class TerminalBlocks {
         Objects.requireNonNull(plugin, "plugin");
         FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
         STATUS_FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
+        claimKey = new NamespacedKey(plugin, TerminalClaimBinding.FIELD);
     }
 
     boolean reserved(Inventory inventory) {
         return inventory.getHolder(false) instanceof Barrel barrel && barrel.getPersistentDataContainer().has(reservationKey);
+    }
+
+    /** Which claim a terminal belongs to; empty for a terminal placed before bindings were stored. */
+    java.util.Optional<TerminalClaimBinding> readClaim(PersistentDataHolder holder) {
+        return TerminalClaimBinding.decode(holder.getPersistentDataContainer().get(claimKey, PersistentDataType.STRING));
+    }
+
+    /** Stores a terminal's claim binding on a fresh copy of the block entity. False if it is no longer a barrel. */
+    boolean writeClaim(Block block, TerminalClaimBinding binding) {
+        Objects.requireNonNull(binding, "binding");
+        if (!(block.getState() instanceof Barrel barrel)) {
+            return false;
+        }
+        barrel.getPersistentDataContainer().set(claimKey, PersistentDataType.STRING, binding.encode());
+        return barrel.update(true, false);
     }
 
     /** A terminal's paused flag and last sale; {@link TerminalStatus#NEW} when none is stored. */

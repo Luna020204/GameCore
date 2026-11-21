@@ -61,6 +61,8 @@ class TerminalStatusTest {
         assertEquals("<yellow>Paused", TerminalCommand.state(true, true));
         assertEquals("<green>Selling every 60 seconds", TerminalCommand.state(false, true));
         assertEquals("<red>Stopped (owner offline)", TerminalCommand.state(false, false));
+        assertEquals("<red>Stopped (its claim expired)", TerminalCommand.state(false, true, false));
+        assertEquals("<green>Selling every 60 seconds", TerminalCommand.state(false, true, true));
     }
 
     @Test

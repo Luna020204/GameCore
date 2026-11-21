@@ -45,10 +45,14 @@ final class TerminalBlockListener implements Listener {
     private final CustomItemFactory factory;
     private final Logger logger;
 
-    TerminalBlockListener(Plugin plugin, TerminalBlocks blocks, CustomItemIdentifier identifier,
+    private final com.ourserver.gamecore.claims.ClaimIndex claims;
+
+    TerminalBlockListener(Plugin plugin, TerminalBlocks blocks, com.ourserver.gamecore.claims.ClaimIndex claims,
+                          CustomItemIdentifier identifier,
                           CustomItemFactory factory) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.claims = Objects.requireNonNull(claims, "claims");
         this.identifier = Objects.requireNonNull(identifier, "identifier");
         this.factory = Objects.requireNonNull(factory, "factory");
         this.logger = plugin.getLogger();
@@ -61,13 +65,17 @@ final class TerminalBlockListener implements Listener {
             return;
         }
         Block block = event.getBlockPlaced();
-        TerminalBlockData data = TerminalBlockData.placedBy(event.getPlayer().getUniqueId(), System.currentTimeMillis());
-        if (!blocks.write(block, data)) {
+        long now = System.currentTimeMillis();
+        TerminalBlockData data = TerminalBlockData.placedBy(event.getPlayer().getUniqueId(), now);
+        // GDD 4.4: a terminal belongs to the claim it is placed in, and stops when that claim expires.
+        TerminalClaimBinding binding = TerminalClaimBinding.at(
+                claims.at(block.getWorld().getUID(), block.getX(), block.getZ(), now));
+        if (!blocks.write(block, data) || !blocks.writeClaim(block, binding)) {
             logger.warning("Placed Auto-Sell Terminal at " + describe(block) + " is not a barrel; not marked");
             return;
         }
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (!blocks.read(block).isTerminal() && blocks.write(block, data)) {
+            if (!blocks.read(block).isTerminal() && blocks.write(block, data) && blocks.writeClaim(block, binding)) {
                 logger.warning("Auto-Sell Terminal mark at " + describe(block) + " was lost after placing; written again");
             }
         });
