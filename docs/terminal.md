@@ -100,8 +100,8 @@ GDD 4.3: 터미널마다 자체 입력 인벤토리 27칸이 있고, 호퍼로 �
 |---|---|
 | `terminal_format` | 저장 형식 버전, 지금은 `1`. 이 필드가 없으면 일반 통 |
 | `terminal_id` | 설치마다 새로 만드는 UUID. 부쉈다가 다시 설치하면 바뀜 |
-| `registered_owner` | 등록 소유자(GC-306에서 이 플레이어가 접속 중일 때만 판매). 지금은 설치한 플레이어 |
-| `payout_recipient` | 판매 대금 수령자(GC-306). 지금은 설치한 플레이어. GDD 10.3에서 기본값이 미정이라 소유자와 같게 둠 |
+| `registered_owner` | 등록 소유자(GC-306에서 이 플레이어가 접속 중일 때만 판매). 초기값은 설치한 플레이어 |
+| `payout_recipient` | 판매 대금 수령자(GC-306). 초기값은 설치한 플레이어. GDD 10.3에서 기본값이 미정이라 소유자와 같게 둠 |
 | `placed_at` | 설치 시각(epoch 밀리초) |
 
 - 필드 이름은 바꾸면 이미 설치된 터미널을 읽지 못하므로 고정입니다.
@@ -187,10 +187,11 @@ Paper 26.3 build 256, 로컬 예시 가격(미승인), 서바이벌. 서버 시�
 | `/terminal pause` | Claim Owner·Manager | 판매 중지. 재고는 그대로, 호퍼 입고도 계속 |
 | `/terminal resume` | Claim Owner·Manager | 판매 재개 |
 | `/terminal recipient <플레이어>` | Claim Owner | Payout Recipient 변경. 이 서버에 접속한 적이 있는 플레이어만 |
+| `/terminal owner <플레이어>` | 활성 Claim의 Owner | Registered Owner 변경. 이후 판매에 필요한 접속 기준만 변경 |
 
-- **저장:** 일시 중지 여부와 마지막 판매는 `TerminalStatus`로 같은 통 PDC에 `terminal_paused`, `terminal_last_sale_minor`, `terminal_last_sale_at` 키로 저장합니다. 모두 선택 값이라 GC-305 때 설치한 터미널도 "판매 중, 판매 기록 없음"으로 읽힙니다. 읽을 수 없는 값은 없는 것으로 칩니다. 수령자 변경은 `TerminalBlockData`의 `payout_recipient`를 다시 씁니다.
+- **저장:** 일시 중지 여부와 마지막 판매는 `TerminalStatus`로 같은 통 PDC에 `terminal_paused`, `terminal_last_sale_minor`, `terminal_last_sale_at` 키로 저장합니다. 모두 선택 값이라 GC-305 때 설치한 터미널도 "판매 중, 판매 기록 없음"으로 읽힙니다. 읽을 수 없는 값은 없는 것으로 칩니다. 수령자 변경은 `payout_recipient`, 등록 소유자 변경은 `registered_owner`를 다시 씁니다. 등록 소유자를 바꿔도 수령자, 재고, 일시 중지 및 마지막 판매 기록은 유지됩니다.
 - **마지막 판매:** 판매가 끝나고 같은 터미널이 그 자리에 있으면 기록합니다. 기록에 실패해도 판매는 취소하지 않습니다.
-- **권한 범위:** 표의 역할은 터미널이 설치된 활성 Claim을 기준으로 합니다. 활성 Claim 안에서는 Registered Owner나 서버 관리자여도 해당 Claim 역할이 필요합니다. 활성 Claim 밖에서는 Registered Owner와 서버 관리자(`gamecore.admin`)가 세 명령을 사용할 수 있습니다.
+- **권한 범위:** 표의 역할은 터미널이 설치된 활성 Claim을 기준으로 합니다. 활성 Claim 안에서는 Registered Owner나 서버 관리자여도 해당 Claim 역할이 필요합니다. 활성 Claim 밖에서는 Registered Owner와 서버 관리자(`gamecore.admin`)가 일시 중지·재개와 수령자 변경을 사용할 수 있습니다. 등록 소유자 변경은 활성 Claim 안에서만 가능합니다.
 - **손상된 터미널:** "데이터가 손상돼 판매하지 않는다"고 안내합니다. 부수면 터미널 아이템과 재고가 나옵니다(GC-305).
 - 수령자가 지갑이 없는 계정(지갑 도입 전에 접속하고 그 뒤로 접속하지 않음)이면 판매가 `WALLET`으로 거절되고 아이템이 터미널로 돌아갑니다. 그 플레이어가 한 번 접속하면 해결됩니다(MS-63).
 

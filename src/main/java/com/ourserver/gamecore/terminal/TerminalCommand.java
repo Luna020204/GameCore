@@ -35,7 +35,8 @@ import java.util.UUID;
  * <ul>
  *   <li>{@code /terminal info}: owner, recipient, whether it is selling and why not, last sale.
  *       Anyone may look.</li>
- *   <li>{@code /terminal recipient <player>}, {@code /terminal pause}, {@code /terminal resume}:
+ *   <li>{@code /terminal recipient <player>}, {@code /terminal owner <player>},
+ *       {@code /terminal pause}, {@code /terminal resume}:
  *       use active Claim roles where applicable (GDD 4.4).</li>
  * </ul>
  */
@@ -83,7 +84,11 @@ final class TerminalCommand {
                 .then(Commands.literal("recipient")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .executes(context -> withTerminal(context, (p, b, d) ->
-                                        setRecipient(p, b, d, StringArgumentType.getString(context, "player"))))))
+                                        setPlayer(p, b, d, StringArgumentType.getString(context, "player"), Change.RECIPIENT)))))
+                .then(Commands.literal("owner")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .executes(context -> withTerminal(context, (p, b, d) ->
+                                        setPlayer(p, b, d, StringArgumentType.getString(context, "player"), Change.OWNER)))))
                 .build();
     }
 
@@ -129,7 +134,7 @@ final class TerminalCommand {
     }
 
     private int setPaused(Player player, Block block, TerminalBlockData data, boolean paused) {
-        if (!mayChange(player, block, data, false)) {
+        if (!mayChange(player, block, data, Change.OPERATE)) {
             player.sendMessage(ACCESS_DENIED);
             return 0;
         }
@@ -144,8 +149,8 @@ final class TerminalCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private int setRecipient(Player player, Block block, TerminalBlockData data, String name) {
-        if (!mayChange(player, block, data, true)) {
+    private int setPlayer(Player player, Block block, TerminalBlockData data, String name, Change change) {
+        if (!mayChange(player, block, data, change)) {
             player.sendMessage(ACCESS_DENIED);
             return 0;
         }
@@ -155,26 +160,39 @@ final class TerminalCommand {
             return 0;
         }
         // write() copies the whole block entity, so the paused flag and last sale stay as they are.
-        if (!blocks.write(block, data.withPayoutRecipient(target.getUniqueId()))) {
+        TerminalBlockData updated = change == Change.OWNER
+                ? data.withRegisteredOwner(target.getUniqueId())
+                : data.withPayoutRecipient(target.getUniqueId());
+        if (!blocks.write(block, updated)) {
             player.sendMessage(SAVE_FAILED);
             return 0;
         }
-        player.sendMessage(MINI_MESSAGE.deserialize("<green>Sales from this terminal now pay <name>.",
+        String message = change == Change.OWNER
+                ? "<green>This terminal now sells while <name> is online."
+                : "<green>Sales from this terminal now pay <name>.";
+        player.sendMessage(MINI_MESSAGE.deserialize(message,
                 Placeholder.unparsed("name", target.getName() == null ? name : target.getName())));
         return Command.SINGLE_SUCCESS;
     }
 
-    private boolean mayChange(Player player, Block block, TerminalBlockData data, boolean changingRecipient) {
+    private boolean mayChange(Player player, Block block, TerminalBlockData data, Change change) {
         Optional<ActiveClaim> claim = claims.at(block.getWorld().getUID(), block.getX(), block.getZ(),
                 System.currentTimeMillis());
         UUID actor = player.getUniqueId();
         boolean registeredOwnerOrAdmin = actor.equals(data.registeredOwner()) || player.hasPermission(ADMIN_PERMISSION);
-        return mayChange(claim.map(active -> active.roleOf(actor)), registeredOwnerOrAdmin, changingRecipient);
+        return mayChange(claim.map(active -> active.roleOf(actor)), registeredOwnerOrAdmin, change);
     }
 
-    static boolean mayChange(Optional<ClaimRole> role, boolean registeredOwnerOrAdmin, boolean changingRecipient) {
-        return role.map(value -> changingRecipient ? value == ClaimRole.OWNER : value.allows(ClaimAction.BUILD))
-                .orElse(registeredOwnerOrAdmin);
+    static boolean mayChange(Optional<ClaimRole> role, boolean registeredOwnerOrAdmin, Change change) {
+        return role.map(value -> switch (change) {
+                    case OPERATE -> value.allows(ClaimAction.BUILD);
+                    case RECIPIENT, OWNER -> value == ClaimRole.OWNER;
+                })
+                .orElse(change != Change.OWNER && registeredOwnerOrAdmin);
+    }
+
+    enum Change {
+        OPERATE, RECIPIENT, OWNER
     }
 
     private String name(UUID id) {

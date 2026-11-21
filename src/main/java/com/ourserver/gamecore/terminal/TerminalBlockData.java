@@ -15,8 +15,8 @@ import java.util.function.Function;
  * terminal. The field names are permanent: renaming one orphans every placed terminal.
  *
  * @param terminalId      unique for each placement; a terminal broken and placed again gets a new one
- * @param registeredOwner the player whose being online lets it sell (GC-306); the placer for now
- * @param payoutRecipient who is paid for its sales (GC-306); the placer for now
+ * @param registeredOwner the player whose being online lets it sell (GC-306); initially the placer
+ * @param payoutRecipient who is paid for its sales (GC-306); initially the placer
  * @param placedAt        epoch milliseconds
  */
 public record TerminalBlockData(UUID terminalId, UUID registeredOwner, UUID payoutRecipient, long placedAt) {
@@ -42,6 +42,11 @@ public record TerminalBlockData(UUID terminalId, UUID registeredOwner, UUID payo
     public static TerminalBlockData placedBy(UUID placer, long now) {
         Objects.requireNonNull(placer, "placer");
         return new TerminalBlockData(UUID.randomUUID(), placer, placer, now);
+    }
+
+    /** Changes whose presence enables sales, preserving the existing payout recipient. */
+    public TerminalBlockData withRegisteredOwner(UUID owner) {
+        return new TerminalBlockData(terminalId, owner, payoutRecipient, placedAt);
     }
 
     /** The same terminal paying someone else. */
