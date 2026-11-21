@@ -38,6 +38,12 @@ interface ClaimRepository {
     /** Moves an active claim's expiry; false if it was not active at {@code now} any more. */
     boolean extendExpiry(Connection connection, UUID claimId, long newExpiresAt, long now) throws SQLException;
 
+    /** Whether this player has used their starter voucher. */
+    boolean starterUsed(Connection connection, UUID player) throws SQLException;
+
+    /** Records the starter voucher as used for this claim. Fails if it was used already. */
+    void useStarter(Connection connection, UUID player, UUID claimId, long now) throws SQLException;
+
     /** Every claim of an owner, active or expired, newest first. */
     List<Claim> findByOwner(Connection connection, UUID owner) throws SQLException;
 }

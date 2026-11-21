@@ -150,7 +150,7 @@ database.inTransaction(connection -> {
 
 ## 마이그레이션
 
-- 스키마 변경은 `Migrations.all()`에 **버전 순서대로 추가**합니다. 버전은 1부터 하나씩 늘립니다. 현재 목록: V1 `players`(GC-003, [docs/identity.md](identity.md#players-테이블-v1)), V2 `ledger_entry_types`·`wallets`·`ledger_entries`(GC-201, [docs/economy.md](economy.md#스키마와-마이그레이션)), V3 `market_sales`(GC-202, [docs/market.md](market.md#market_sales-테이블-v3)), V4 `claims`(GC-101, [docs/claims.md](claims.md#claims-테이블-v4)), V5 `claim_members`(GC-103). 다음 마이그레이션은 V6입니다.
+- 스키마 변경은 `Migrations.all()`에 **버전 순서대로 추가**합니다. 버전은 1부터 하나씩 늘립니다. 현재 목록: V1 `players`(GC-003, [docs/identity.md](identity.md#players-테이블-v1)), V2 `ledger_entry_types`·`wallets`·`ledger_entries`(GC-201, [docs/economy.md](economy.md#스키마와-마이그레이션)), V3 `market_sales`(GC-202, [docs/market.md](market.md#market_sales-테이블-v3)), V4 `claims`(GC-101, [docs/claims.md](claims.md#claims-테이블-v4)), V5 `claim_members`(GC-103), V6 `starter_vouchers`(GC-105). 다음 마이그레이션은 V7입니다.
 - 고정 DDL은 `Migration.ofStatements(version, description, "SQL", ...)`을 씁니다. **각 문자열은 만드는 시점에 [SQL 규칙](#sql-규칙)으로 검사**되며, 위반하면 `IllegalArgumentException`이 납니다. 데이터 이전처럼 코드가 필요하면 `new Migration(version, description, connection -> …)`을 쓰고, 본문은 보호된 연결을 받습니다.
 - **배포한 마이그레이션은 수정·삭제하지 않습니다.** 고칠 것이 있으면 새 버전을 추가합니다. 기록된 설명이 코드와 다르면 시작을 거부합니다.
 - 적용된 버전은 `schema_version`(`version INTEGER NOT NULL PRIMARY KEY`, `description TEXT NOT NULL`, `applied_at INTEGER NOT NULL`, UTC ms)에 기록되고 다시 실행되지 않습니다.
