@@ -74,6 +74,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
             ClaimService claims = new ClaimService(database, clock);
             awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
+            logger.info("Loaded " + claims.index().size() + " active claim(s) for protection");
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
                     economy.sales(), economy.marketBoard(), claims);
         });
