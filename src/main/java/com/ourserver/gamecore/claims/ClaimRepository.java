@@ -26,6 +26,15 @@ interface ClaimRepository {
     /** Claims of an owner active at {@code now}. */
     List<Claim> findActiveByOwner(Connection connection, UUID owner, long now) throws SQLException;
 
+    /** Every claim active at {@code now}, with its members, for loading the index. */
+    List<ActiveClaim> loadActive(Connection connection, long now) throws SQLException;
+
+    /** Gives a player a role in a claim, replacing any role they had. */
+    void setMember(Connection connection, UUID claimId, UUID player, ClaimRole role, long now) throws SQLException;
+
+    /** Removes a player from a claim; false if they were not a member. */
+    boolean removeMember(Connection connection, UUID claimId, UUID player) throws SQLException;
+
     /** Every claim of an owner, active or expired, newest first. */
     List<Claim> findByOwner(Connection connection, UUID owner) throws SQLException;
 }

@@ -36,6 +36,7 @@ public final class ClaimService {
     private final DatabaseManager database;
     private final ClaimRepository claims;
     private final Clock clock;
+    private final ClaimIndex index = new ClaimIndex();
 
     public ClaimService(DatabaseManager database, Clock clock) {
         this(database, new SqliteClaimRepository(), clock);
@@ -78,6 +79,11 @@ public final class ClaimService {
             }
             claims.insert(connection, claim);
             return (CreateResult) new CreateResult.Created(claim);
+        }).thenApply(result -> {
+            if (result instanceof CreateResult.Created created) {
+                index.put(new ActiveClaim(created.claim(), java.util.Map.of()));
+            }
+            return result;
         }).exceptionallyCompose(failure -> {
             Throwable cause = unwrap(failure);
             return cause instanceof Refused refused
@@ -101,6 +107,90 @@ public final class ClaimService {
                     "Active claims would cover " + total + " blocks (limit " + MAX_TOTAL_AREA + ")");
         }
         return null;
+    }
+
+    /** The in-memory claims the protection checks read (GC-103). Filled by {@link #loadIndex}. */
+    public ClaimIndex index() {
+        return index;
+    }
+
+    /** Loads every active claim and its members into {@link #index()}. Called once at startup. */
+    public CompletableFuture<Void> loadIndex() {
+        long now = clock.millis();
+        return database.submit(connection -> claims.loadActive(connection, now))
+                .thenAccept(index::load);
+    }
+
+    /**
+     * Gives {@code player} a role in the claim, as asked by {@code actor}. Only the claim's owner may
+     * change roles, and only to {@link ClaimRole#MANAGER} or {@link ClaimRole#MEMBER}.
+     */
+    public CompletableFuture<MemberChange> setMember(UUID actor, UUID claimId, UUID player, ClaimRole role) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(role, "role");
+        if (role != ClaimRole.MANAGER && role != ClaimRole.MEMBER) {
+            throw new IllegalArgumentException("Owners give the manager or member role, not " + role);
+        }
+        return changeMembers(actor, claimId, player, connection -> {
+            claims.setMember(connection, claimId, player, role, clock.millis());
+            return true;
+        }, active -> active.withMember(player, role));
+    }
+
+    /** Removes {@code player} from the claim, as asked by {@code actor}, who must be its owner. */
+    public CompletableFuture<MemberChange> removeMember(UUID actor, UUID claimId, UUID player) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        Objects.requireNonNull(player, "player");
+        return changeMembers(actor, claimId, player, connection -> claims.removeMember(connection, claimId, player),
+                active -> active.withoutMember(player));
+    }
+
+    private interface MemberWrite {
+        boolean apply(java.sql.Connection connection) throws java.sql.SQLException;
+    }
+
+    private CompletableFuture<MemberChange> changeMembers(UUID actor, UUID claimId, UUID player, MemberWrite write,
+                                                          java.util.function.UnaryOperator<ActiveClaim> update) {
+        long now = clock.millis();
+        ActiveClaim active = index.byId(claimId).orElse(null);
+        if (active == null || !active.claim().isActiveAt(now)) {
+            return CompletableFuture.completedFuture(MemberChange.NO_CLAIM);
+        }
+        if (!active.claim().owner().equals(actor)) {
+            return CompletableFuture.completedFuture(MemberChange.NOT_OWNER);
+        }
+        if (active.claim().owner().equals(player)) {
+            return CompletableFuture.completedFuture(MemberChange.OWNER_ITSELF);
+        }
+        return database.inTransaction(connection -> {
+            if (!claims.playerExists(connection, player)) {
+                return MemberChange.UNKNOWN_PLAYER;
+            }
+            return write.apply(connection) ? MemberChange.CHANGED : MemberChange.NOT_A_MEMBER;
+        }).thenApply(change -> {
+            if (change == MemberChange.CHANGED) {
+                index.byId(claimId).map(update).ifPresent(index::put);
+            }
+            return change;
+        });
+    }
+
+    /** The outcome of a member change. Only {@link #CHANGED} wrote anything. */
+    public enum MemberChange {
+        CHANGED,
+        /** No active claim with that ID. */
+        NO_CLAIM,
+        /** Only the claim's owner changes roles. */
+        NOT_OWNER,
+        /** The owner already has every right. */
+        OWNER_ITSELF,
+        /** No account for that player. */
+        UNKNOWN_PLAYER,
+        /** Removing a player who had no role. */
+        NOT_A_MEMBER
     }
 
     /** The claim active now over this block column, if any. */

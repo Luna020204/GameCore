@@ -41,6 +41,8 @@ import java.util.logging.Level;
  *       selection is kept until you log out.</li>
  *   <li>{@code /claim info}: the claim you are standing in.</li>
  *   <li>{@code /claim list}: your claims.</li>
+ *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
+ *       gives or takes a role in the claim they stand in (GC-103).</li>
  *   <li>{@code /claim admin create <owner> <days>}: admins only, creates a claim on your selection
  *       for testing. Players get claims through the starter voucher and payment (GC-104, GC-105).</li>
  * </ul>
@@ -80,6 +82,17 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("trust")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .then(Commands.argument("role", StringArgumentType.word())
+                                        .suggests((context, builder) -> builder.suggest("manager").suggest("member").buildFuture())
+                                        .executes(context -> withPlayer(context, player -> trust(player,
+                                                StringArgumentType.getString(context, "player"),
+                                                StringArgumentType.getString(context, "role")))))))
+                .then(Commands.literal("untrust")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .executes(context -> withPlayer(context, player -> untrust(player,
+                                        StringArgumentType.getString(context, "player"))))))
                 .then(Commands.literal("admin")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .then(Commands.literal("create")
@@ -124,8 +137,23 @@ public final class ClaimCommand implements Listener {
         Location here = player.getLocation();
         UUID id = player.getUniqueId();
         reply(claims.claimAt(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ()), id, found -> found
-                .map(claim -> describe("<gold>This land is claimed.", claim))
+                .map(claim -> describe("<gold>This land is claimed.", claim)
+                        .append(members(claims.index().byId(claim.claimId()).orElse(null), id)))
                 .orElse(MINI_MESSAGE.deserialize("<gray>This land is not claimed.")));
+    }
+
+    private Component members(ActiveClaim active, UUID viewer) {
+        if (active == null) {
+            return Component.empty();
+        }
+        StringBuilder text = new StringBuilder("\n<gray>Your role: <white>" + active.roleOf(viewer).code() + "</white>");
+        if (!active.members().isEmpty()) {
+            text.append("\n<gray>Members: <white>");
+            List<String> names = new java.util.ArrayList<>();
+            active.members().forEach((member, role) -> names.add(name(member) + " (" + role.code() + ")"));
+            text.append(String.join(", ", names)).append("</white>");
+        }
+        return MINI_MESSAGE.deserialize(text.toString());
     }
 
     private void list(Player player) {
@@ -143,6 +171,48 @@ public final class ClaimCommand implements Listener {
                         .append(" blocks), until ").append(TIME.format(Instant.ofEpochMilli(claim.expiresAt())));
             }
             return MINI_MESSAGE.deserialize(text.toString());
+        });
+    }
+
+    private void trust(Player owner, String name, String roleCode) {
+        ClaimRole role = ClaimRole.grantable(roleCode).orElse(null);
+        if (role == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<red>The role is manager or member."));
+            return;
+        }
+        changeMember(owner, name, (claim, target) -> claims.setMember(owner.getUniqueId(), claim, target, role),
+                "<green><name> is now a " + role.code() + " of this claim.");
+    }
+
+    private void untrust(Player owner, String name) {
+        changeMember(owner, name, (claim, target) -> claims.removeMember(owner.getUniqueId(), claim, target),
+                "<green><name> no longer has a role in this claim.");
+    }
+
+    private void changeMember(Player owner, String name,
+                              java.util.function.BiFunction<UUID, UUID, CompletableFuture<ClaimService.MemberChange>> change,
+                              String done) {
+        Location here = owner.getLocation();
+        ActiveClaim active = claims.index().at(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(),
+                System.currentTimeMillis()).orElse(null);
+        if (active == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<yellow>Stand in your claim to change who may use it."));
+            return;
+        }
+        OfflinePlayer target = plugin.getServer().getOfflinePlayerIfCached(name);
+        if (target == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<red>No player with that name has played on this server."));
+            return;
+        }
+        String shown = target.getName() == null ? name : target.getName();
+        reply(change.apply(active.claim().claimId(), target.getUniqueId()), owner.getUniqueId(), result -> switch (result) {
+            case CHANGED -> MINI_MESSAGE.deserialize(done, Placeholder.unparsed("name", shown));
+            case NOT_OWNER -> MINI_MESSAGE.deserialize("<red>Only the claim's owner can change roles.");
+            case OWNER_ITSELF -> MINI_MESSAGE.deserialize("<yellow>The owner already has every right.");
+            case UNKNOWN_PLAYER -> MINI_MESSAGE.deserialize("<red>That player has no account here.");
+            case NOT_A_MEMBER -> MINI_MESSAGE.deserialize("<yellow><name> had no role in this claim.",
+                    Placeholder.unparsed("name", shown));
+            case NO_CLAIM -> MINI_MESSAGE.deserialize("<yellow>This claim is no longer active.");
         });
     }
 

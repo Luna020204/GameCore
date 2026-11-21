@@ -219,9 +219,9 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 가격 함수, 판매 처리 순서, 위험은 [docs/market.md](docs/market.md)에 있습니다.
 
-## Claim (GC-101)
+## Claim (GC-101~103)
 
-땅을 빌려 보호하는 Claim의 첫 단계입니다. 지금은 직사각형 Claim을 저장하고 조회하는 것까지만 있고, **아직 블록을 보호하지 않습니다.** `/claim pos1`·`/claim pos2`로 영역을 고르고, `/claim info`로 서 있는 땅의 Claim을 봅니다. 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. 요금과 스타터 Claim이 아직 없어서 Claim은 관리자만 만들 수 있습니다. `/claim pos1`·`/claim pos2`로 영역을 고르고, `/claim info`로 서 있는 땅의 Claim을 봅니다. 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
 ## 패키지 구조
 

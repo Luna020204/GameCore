@@ -138,6 +138,67 @@ class ClaimServiceTest {
         assertEquals(1, count());
     }
 
+    // --- GC-103 members and the index ---
+
+    @Test
+    void aCreatedClaimIsInTheIndexAtOnce() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+
+        assertEquals(claim, service.index().at(WORLD, 5, 5, NOW.toEpochMilli()).orElseThrow().claim());
+    }
+
+    @Test
+    void onlyTheOwnerChangesRolesAndTheIndexFollows() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        UUID id = claim.claimId();
+
+        assertEquals(ClaimService.MemberChange.NOT_OWNER, await(service.setMember(BOB, id, BOB, ClaimRole.MANAGER)));
+        assertEquals(ClaimService.MemberChange.OWNER_ITSELF, await(service.setMember(ALICE, id, ALICE, ClaimRole.MEMBER)));
+        assertEquals(ClaimService.MemberChange.UNKNOWN_PLAYER,
+                await(service.setMember(ALICE, id, UUID.randomUUID(), ClaimRole.MEMBER)));
+        assertEquals(ClaimService.MemberChange.NO_CLAIM, await(service.setMember(ALICE, UUID.randomUUID(), BOB, ClaimRole.MEMBER)));
+        assertEquals(ClaimRole.VISITOR, service.index().byId(id).orElseThrow().roleOf(BOB));
+
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.setMember(ALICE, id, BOB, ClaimRole.MEMBER)));
+        assertEquals(ClaimRole.MEMBER, service.index().byId(id).orElseThrow().roleOf(BOB));
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.setMember(ALICE, id, BOB, ClaimRole.MANAGER)));
+        assertEquals(ClaimRole.MANAGER, service.index().byId(id).orElseThrow().roleOf(BOB));
+
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.removeMember(ALICE, id, BOB)));
+        assertEquals(ClaimRole.VISITOR, service.index().byId(id).orElseThrow().roleOf(BOB));
+        assertEquals(ClaimService.MemberChange.NOT_A_MEMBER, await(service.removeMember(ALICE, id, BOB)));
+    }
+
+    @Test
+    void theIndexIsRebuiltWithMembersAfterARestart() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        created(service.create(BOB, ClaimArea.between(WORLD, 100, 100, 101, 101), Duration.ofDays(3)));
+        await(service.setMember(ALICE, claim.claimId(), BOB, ClaimRole.MEMBER));
+
+        database.close();
+        database = openDatabase();
+        ClaimService restarted = service(NOW.plusSeconds(10));
+        await(restarted.loadIndex());
+
+        assertEquals(2, restarted.index().size());
+        ActiveClaim loaded = restarted.index().at(WORLD, 1, 1, NOW.plusSeconds(10).toEpochMilli()).orElseThrow();
+        assertEquals(claim, loaded.claim());
+        assertEquals(ClaimRole.MEMBER, loaded.roleOf(BOB));
+    }
+
+    @Test
+    void expiredClaimsAreNotLoadedIntoTheIndex() throws Exception {
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+
+        ClaimService later = service(NOW.plus(Duration.ofDays(3)));
+        await(later.loadIndex());
+
+        assertEquals(0, later.index().size());
+    }
+
     // --- GC-102 limits ---
 
     @Test

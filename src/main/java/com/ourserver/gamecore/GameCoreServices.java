@@ -72,8 +72,10 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             awaitLedgerTypeCheck(economy.verifyLedgerTypes(), databaseSettings.startupTimeout());
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
+            ClaimService claims = new ClaimService(database, clock);
+            awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales(), economy.marketBoard(), new ClaimService(database, clock));
+                    economy.sales(), economy.marketBoard(), claims);
         });
     }
 
@@ -82,6 +84,25 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
      *
      * @throws DatabaseStartupException if the check failed, or did not finish within {@code timeout}
      */
+    /**
+     * Waits for the active claims to load into memory before any player can join, so protection
+     * never runs on an empty index (GC-103).
+     *
+     * @throws DatabaseStartupException if loading failed, or did not finish within {@code timeout}
+     */
+    static void awaitClaimIndex(CompletableFuture<Void> load, Duration timeout) {
+        try {
+            load.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new DatabaseStartupException("Loading the claims did not finish within " + timeout, e);
+        } catch (ExecutionException e) {
+            throw new DatabaseStartupException("Loading the claims failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatabaseStartupException("Interrupted while loading the claims", e);
+        }
+    }
+
     static void awaitLedgerTypeCheck(CompletableFuture<Void> check, Duration timeout) {
         try {
             check.get(timeout.toMillis(), TimeUnit.MILLISECONDS);

@@ -49,8 +49,25 @@ class ClaimsMigrationTest {
         assertEquals(ClaimArea.MAX_COORDINATE, Migrations.MAX_CLAIM_COORDINATE);
 
         await(new MigrationRunner(production.subList(0, 3), Clock.systemUTC(), LOGGER).migrate(database));
-        assertEquals(new MigrationResult(3, 4, List.of(4)),
+        assertEquals(new MigrationResult(3, 5, List.of(4, 5)),
                 await(new MigrationRunner(production, Clock.systemUTC(), LOGGER).migrate(database)));
+    }
+
+    @Test
+    void v5StoresManagersAndMembersOfExistingClaimsOnly() throws Exception {
+        assertEquals(5, Migrations.all().get(4).version());
+        assertEquals("Create claim members", Migrations.all().get(4).description());
+        await(new MigrationRunner(Migrations.all(), Clock.systemUTC(), LOGGER).migrate(database));
+        exec("INSERT INTO players VALUES ('" + A + "', 'Alpha', 1, 1)");
+        String claim = "11111111-0000-4000-8000-000000000001";
+        exec(row(claim, A, 0, 0, 1, 1, 1, 2));
+        exec("INSERT INTO claim_members VALUES ('" + claim + "', '" + A + "', 'member', 1)");
+
+        assertRefused("INSERT INTO claim_members VALUES ('" + claim + "', '" + A + "', 'manager', 1)");
+        assertRefused("INSERT INTO claim_members VALUES ('11111111-0000-4000-8000-000000000009', '" + A + "', 'member', 1)");
+        assertRefused("INSERT INTO claim_members VALUES ('" + claim + "', '22222222-2222-4222-8222-222222222222', 'member', 1)");
+        exec("DELETE FROM claim_members");
+        assertRefused("INSERT INTO claim_members VALUES ('" + claim + "', '" + A + "', 'owner', 1)");
     }
 
     @Test

@@ -22,6 +22,16 @@ final class SqliteClaimRepository implements ClaimRepository {
     private static final String ACTIVE_OVERLAPPING = COLUMNS + " WHERE world_uuid = ? AND min_x <= ? AND max_x >= ?"
             + " AND min_z <= ? AND max_z >= ? AND created_at <= ? AND expires_at > ? ORDER BY created_at";
 
+    private static final String ACTIVE = COLUMNS + " WHERE created_at <= ? AND expires_at > ?";
+
+    private static final String ACTIVE_MEMBERS = "SELECT m.claim_id, m.player_uuid, m.role FROM claim_members m"
+            + " JOIN claims c ON c.claim_id = m.claim_id WHERE c.created_at <= ? AND c.expires_at > ?";
+
+    private static final String SET_MEMBER = "INSERT INTO claim_members (claim_id, player_uuid, role, added_at)"
+            + " VALUES (?, ?, ?, ?) ON CONFLICT (claim_id, player_uuid) DO UPDATE SET role = excluded.role";
+
+    private static final String REMOVE_MEMBER = "DELETE FROM claim_members WHERE claim_id = ? AND player_uuid = ?";
+
     private static final String PLAYER_EXISTS = "SELECT 1 FROM players WHERE player_uuid = ?";
 
     private static final String BY_OWNER = COLUMNS + " WHERE owner_uuid = ? ORDER BY created_at DESC";
@@ -66,6 +76,55 @@ final class SqliteClaimRepository implements ClaimRepository {
     public Optional<Claim> findActiveAt(Connection connection, UUID world, int x, int z, long now) throws SQLException {
         List<Claim> found = findActiveOverlapping(connection, new ClaimArea(world, x, z, x, z), now);
         return found.isEmpty() ? Optional.empty() : Optional.of(found.getFirst());
+    }
+
+    @Override
+    public List<ActiveClaim> loadActive(Connection connection, long now) throws SQLException {
+        java.util.Map<UUID, java.util.Map<UUID, ClaimRole>> members = new java.util.HashMap<>();
+        try (PreparedStatement statement = connection.prepareStatement(ACTIVE_MEMBERS)) {
+            statement.setLong(1, now);
+            statement.setLong(2, now);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    members.computeIfAbsent(UUID.fromString(result.getString(1)), id -> new java.util.HashMap<>())
+                            .put(UUID.fromString(result.getString(2)), ClaimRole.valueOf(result.getString(3).toUpperCase(java.util.Locale.ROOT)));
+                }
+            }
+        }
+        List<Claim> claims;
+        try (PreparedStatement statement = connection.prepareStatement(ACTIVE)) {
+            statement.setLong(1, now);
+            statement.setLong(2, now);
+            claims = read(statement);
+        }
+        List<ActiveClaim> active = new ArrayList<>(claims.size());
+        for (Claim claim : claims) {
+            active.add(new ActiveClaim(claim, members.getOrDefault(claim.claimId(), java.util.Map.of())));
+        }
+        return active;
+    }
+
+    @Override
+    public void setMember(Connection connection, UUID claimId, UUID player, ClaimRole role, long now) throws SQLException {
+        if (role != ClaimRole.MANAGER && role != ClaimRole.MEMBER) {
+            throw new IllegalArgumentException("Only managers and members are stored, not " + role);
+        }
+        try (PreparedStatement statement = connection.prepareStatement(SET_MEMBER)) {
+            statement.setString(1, claimId.toString());
+            statement.setString(2, player.toString());
+            statement.setString(3, role.code());
+            statement.setLong(4, now);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public boolean removeMember(Connection connection, UUID claimId, UUID player) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(REMOVE_MEMBER)) {
+            statement.setString(1, claimId.toString());
+            statement.setString(2, player.toString());
+            return statement.executeUpdate() > 0;
+        }
     }
 
     @Override

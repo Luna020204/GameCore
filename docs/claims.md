@@ -1,6 +1,6 @@
 # Claim (GC-101~)
 
-플레이어가 땅을 빌려 보호하는 Claim 기능의 문서입니다. 지금은 **직사각형 Claim의 저장과 조회(GC-101)** 와 **개수·면적 한도(GC-102)** 가 있습니다. 역할과 블록 보호(GC-103), 요금(GC-104), 스타터 Claim(GC-105), 만료 경고·30분 잠금(GC-106)은 아직 없어서, **Claim이 있어도 아직 아무것도 보호하지 않습니다.**
+플레이어가 땅을 빌려 보호하는 Claim 기능의 문서입니다. 지금은 **직사각형 Claim의 저장과 조회(GC-101)** , **개수·면적 한도(GC-102)**, **역할과 블록 보호(GC-103)** 가 있습니다. 요금(GC-104), 스타터 Claim(GC-105), 만료 경고·30분 잠금(GC-106)은 아직 없어서, 플레이어가 직접 Claim을 만들 수는 없고 관리자 명령으로만 만듭니다.
 
 ## 구성 요소
 
@@ -10,7 +10,11 @@
 | `Claim` | 저장된 Claim: ID, 소유자, 영역, 생성·만료 시각 |
 | `ClaimRepository`, `SqliteClaimRepository` | `claims` 테이블 (패키지 내부) |
 | `ClaimService` | 생성(겹침 검사), 좌표의 활성 Claim 조회, 소유자의 Claim 목록 |
-| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `list`, `admin create` |
+| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `list`, `trust`, `untrust`, `admin create` |
+| `ClaimRole`, `ActiveClaim` | 역할(Owner/Manager/Member/Visitor)과 Claim+멤버 스냅샷 |
+| `ClaimIndex` | 메모리 Claim 색인. 블록 이벤트가 DB를 기다리지 않게 함 |
+| `ClaimAction`, `ClaimPolicies` | GC-003 권한 서비스용 행동과 정책 |
+| `ClaimProtectionListener` | 블록·컨테이너 보호와 우회 차단 |
 
 `GameCoreServices.claims()`로 받습니다.
 
@@ -49,6 +53,44 @@
 - 스타터 Claim(GC-105)도 이 한도에 포함됩니다(GDD 설계 방향).
 - 한도 검사는 생성과 같은 트랜잭션이라, 같은 사람이 동시에 여러 개를 신청해도 3개에서 멈춥니다(8건 동시 신청 테스트).
 
+## 역할과 보호 (GC-103)
+
+### 역할
+
+| 역할 | 누구 | 짓기·부수기(`claim.build`) | 컨테이너 열기(`claim.open_container`) | 문·버튼 등 사용(`claim.use_block`) |
+|---|---|---|---|---|
+| Owner | Claim 소유자 | ✅ | ✅ | ✅ |
+| Manager | 소유자가 지정 | ✅ | ✅ | ✅ |
+| Member | 소유자가 지정 | ❌ | ✅ (터미널 재고 포함) | ✅ |
+| Visitor | 그 밖의 모든 사람 | ❌ | ❌ | ❌ |
+
+- GDD 2.6이 정한 것은 터미널 권한(설치·운영은 Owner/Manager, Member는 재고 인출 가능)입니다. 일반 블록 권한은 이를 바탕으로 정한 **제안**입니다.
+- 역할은 **소유자만** `/claim trust <플레이어> manager|member`, `/claim untrust <플레이어>`로 바꿉니다(서 있는 Claim에 적용). Manager는 역할을 바꿀 수 없습니다.
+- 관리자 우회는 없습니다(GC-003 규칙). 만료된 Claim과 Claim이 없는 땅은 누구에게나 열려 있습니다.
+
+### 막는 것
+
+| 종류 | 처리 |
+|---|---|
+| 블록 부수기·놓기, 양동이 붓기·뜨기, 부싯돌로 불 붙이기 | `claim.build` 확인 |
+| 상자·통·화로·터미널 등 인벤토리가 있는 블록 열기 | `claim.open_container` 확인 |
+| 문·다락문·울타리 문·버튼·레버·침대·모루·중계기 등 사용, 압력판·농지 밟기 | `claim.use_block` 확인 |
+| 피스톤 | 피스톤과 다른 Claim(또는 Claim 밖)으로·에서 블록을 밀고 당기면 취소 |
+| 폭발(TNT, 크리퍼 등) | Claim 안 블록만 폭발 목록에서 뺌 |
+| 호퍼·호퍼 카트 | Claim 밖에서 Claim 안 컨테이너의 아이템을 꺼내면 취소 |
+| 물·용암 흐름 | Claim 밖에서 안으로 흘러 들어오면 취소 |
+| 불 | Claim 안에서 번지기·타기·자연 발화 취소 |
+
+- **PvP는 막지 않습니다**(GDD 2.2). 엔티티(액자, 갑옷 거치대, 동물) 보호는 아직 없습니다(GC-107에서 점검).
+- 거부되면 "This land is claimed. You can't do that here."를 보냅니다(2초에 한 번).
+
+### 메모리 색인
+
+- 블록 이벤트는 메인 스레드에서 매우 자주 일어나므로 DB를 기다리지 않습니다. GC-003 규칙대로 정책도 DB를 읽지 않습니다.
+- 서버가 시작할 때 활성 Claim과 멤버를 모두 `ClaimIndex`에 올리고, 플레이어가 접속하기 전에 끝날 때까지 기다립니다(`database.startup-timeout-seconds`). 실패하면 GameCore가 꺼집니다.
+- Claim 생성과 역할 변경은 DB에 커밋된 뒤 색인에 반영됩니다.
+- 색인은 청크 단위로 찾아서, 블록 하나를 확인할 때 그 청크에 걸친 Claim만 봅니다. 만료된 Claim은 재시작 전까지 색인에 남지만 조회되지 않습니다.
+
 ## `/claim` (권한 `gamecore.claim`, 기본 허용)
 
 Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 지금 명령은 임시 안입니다.
@@ -56,8 +98,10 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 | 명령 | 동작 |
 |---|---|
 | `/claim pos1`, `/claim pos2` | 서 있는 블록을 모서리 1·2로 표시. 둘 다 같은 월드에 있으면 크기와 면적을 보여 줌. 접속을 끊으면 지워짐 |
-| `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim(소유자, 영역, 면적, 만료 시각 UTC) |
+| `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim(소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버) |
 | `/claim list` | 내 활성 Claim 목록 |
+| `/claim trust <플레이어> manager\|member` | 소유자만. 서 있는 Claim에서 역할 부여·변경 |
+| `/claim untrust <플레이어>` | 소유자만. 역할 제거 |
 | `/claim admin create <소유자> <일수>` | 관리자(`gamecore.admin`)만. 내 선택 영역에 테스트용 Claim 생성(1~30일, 요금 없음) |
 
 플레이어가 직접 Claim을 만드는 방법(스타터 쿠폰 GC-105, 결제 GC-104)은 아직 없습니다.
@@ -73,10 +117,23 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 | `created_at`, `expires_at` | UTC epoch ms, 만료 > 생성 |
 
 - 인덱스: `(world_uuid, min_x, max_x)`(겹침·좌표 조회), `owner_uuid`(목록)
+### `claim_members` 테이블 (V5)
+
+| 열 | 내용 |
+|---|---|
+| `claim_id` | `claims` 참조 |
+| `player_uuid` | `players` 참조 |
+| `role` | `manager` 또는 `member` (소유자는 저장하지 않음) |
+| `added_at` | UTC epoch ms |
+
+- 기본 키 `(claim_id, player_uuid)`라서 한 사람은 한 Claim에 역할 하나입니다. 역할을 바꾸면 덮어쓰고, 제거하면 행을 지웁니다.
+
 - 겹침은 DB 제약이 아니라 서비스의 트랜잭션이 막습니다. 활성 여부가 시각에 따라 바뀌어서 정적인 제약으로 표현할 수 없기 때문입니다.
 
 ## 테스트
 
 - `ClaimAreaTest`: 1×1 면적, 모서리 역순·음수, 정확한 직사각형(1,024, 32,768), 모서리·경계 포함, 겹침 경계, 월드 경계, 활성 구간
 - `ClaimServiceTest`: 한도(4번째 거부, 합산 32,768 경계, 혼자서 32,768 초과, 만료 후 다시 가능, 동시 신청 3개에서 멈춤), 생성 후 영역 전체에서 조회, 겹침 거부(같은 소유자 포함), 만료 순간 보호 종료, 거절 시 저장 없음, 재시작 유지·최신순 목록, 동시 신청 하나만 성공
-- `ClaimsMigrationTest`: V3 DB에 V4 적용, 테이블 제약
+- `ClaimsMigrationTest`: V3 DB에 V4·V5 적용, 테이블 제약
+- `ClaimProtectionTest`: 역할별 판정(GC-003 실제 레지스트리), Claim 밖·만료 Claim 허용, 거부 이유, 다른 대상 타입 거부, 행동 ID, 색인(청크 경계·음수 좌표·다른 월드·만료·교체·재로드)
+- `ClaimServiceTest` 추가: 생성 즉시 색인 반영, 소유자만 역할 변경과 색인 갱신, 재시작 후 멤버 포함 색인 재구성, 만료 Claim은 색인에 안 올림
