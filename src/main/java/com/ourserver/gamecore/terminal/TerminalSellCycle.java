@@ -57,10 +57,12 @@ final class TerminalSellCycle implements Runnable {
     private BukkitTask task;
 
     private final com.ourserver.gamecore.claims.ClaimIndex claims;
+    private final com.ourserver.gamecore.admin.AutoSellSwitch autoSell;
 
     TerminalSellCycle(Plugin plugin, TerminalBlocks blocks, com.ourserver.gamecore.claims.ClaimIndex claims,
                       CustomItemIdentifier identifier, SellableItems sellable,
-                      SellService sales) {
+                      SellService sales, com.ourserver.gamecore.admin.AutoSellSwitch autoSell) {
+        this.autoSell = Objects.requireNonNull(autoSell, "autoSell");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.claims = Objects.requireNonNull(claims, "claims");
@@ -123,6 +125,8 @@ final class TerminalSellCycle implements Runnable {
         if (pdc.has(blocks.reservationKey)) {
             sale = ReservedSale.decode(pdc.get(blocks.reservationKey, PersistentDataType.STRING));
         } else {
+            // GDD 6.2 emergency stop: no new sales. A reservation above still finishes, so no stock stays locked.
+            if (!autoSell.allowsNewSales()) return;
             if (!shouldSell(plugin.getServer().getPlayer(data.registeredOwner()) != null,
                     blocks.readStatus(barrel).paused(), false)) return;
             if (!claimAllowsSelling(barrel)) return;

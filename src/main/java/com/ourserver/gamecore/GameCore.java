@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.admin.AdminCommand;
 import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
@@ -89,7 +90,8 @@ public final class GameCore extends JavaPlugin {
         new CompressionModule(this, customItems).enable();
         SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
         // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
-        terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index());
+        terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index(),
+                services.autoSell());
         terminal.enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
@@ -104,6 +106,9 @@ public final class GameCore extends JavaPlugin {
         SellCommand sell = new SellCommand(services.sales(), customItems.identifier(), sellable, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> sell.register(event.registrar()));
         getServer().getPluginManager().registerEvents(sell, this);
+        AdminCommand admin = new AdminCommand(this, services.database(), services.wallets(), services.adminAudit(),
+                services.autoSell());
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> admin.register(event.registrar()));
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         ClaimCommand claim = new ClaimCommand(services.claims(), this);

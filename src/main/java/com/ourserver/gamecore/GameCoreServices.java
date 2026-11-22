@@ -1,5 +1,7 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.admin.AdminAudit;
+import com.ourserver.gamecore.admin.AutoSellSwitch;
 import com.ourserver.gamecore.claims.ClaimService;
 import com.ourserver.gamecore.database.DatabaseBootstrap;
 import com.ourserver.gamecore.database.DatabaseException;
@@ -41,10 +43,13 @@ import java.util.logging.Logger;
  * @param sales                   server purchases: /sell and the auto-sell terminals
  * @param marketBoard             public buy prices for /market
  * @param claims                  land claims
+ * @param adminAudit              the admin event log (GDD 6.2)
+ * @param autoSell                the emergency auto-sell stop, loaded from the admin event log
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
-                        SellService sales, MarketBoard marketBoard, ClaimService claims) {
+                        SellService sales, MarketBoard marketBoard, ClaimService claims,
+                        AdminAudit adminAudit, AutoSellSwitch autoSell) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -75,8 +80,14 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             ClaimService claims = new ClaimService(database, clock, economy.wallets());
             awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
             logger.info("Loaded " + claims.index().size() + " active claim(s) for protection");
+            AdminAudit adminAudit = new AdminAudit(database, clock);
+            AutoSellSwitch autoSell = new AutoSellSwitch(awaitAutoSellState(adminAudit.autoSellStopped(),
+                    databaseSettings.startupTimeout()));
+            if (autoSell.stopped()) {
+                logger.warning("Auto-Sell Terminals are stopped by an admin (/gcadmin autosell resume to restart them)");
+            }
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales(), economy.marketBoard(), claims);
+                    economy.sales(), economy.marketBoard(), claims, adminAudit, autoSell);
         });
     }
 
@@ -101,6 +112,24 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new DatabaseStartupException("Interrupted while loading the claims", e);
+        }
+    }
+
+    /**
+     * Reads the emergency auto-sell stop before terminals can sell, so a stop survives a restart.
+     *
+     * @throws DatabaseStartupException if reading failed, or did not finish within {@code timeout}
+     */
+    static boolean awaitAutoSellState(CompletableFuture<Boolean> read, Duration timeout) {
+        try {
+            return read.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new DatabaseStartupException("Reading the auto-sell stop did not finish within " + timeout, e);
+        } catch (ExecutionException e) {
+            throw new DatabaseStartupException("Reading the auto-sell stop failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatabaseStartupException("Interrupted while reading the auto-sell stop", e);
         }
     }
 

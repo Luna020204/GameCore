@@ -223,6 +223,10 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. `/claim buy <3|7|30>`로 선택 영역을 빌리고 `/claim renew`로 연장합니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 처음 한 번은 `/claim starter`로 1,024블록²까지 7일 무료 Claim을 만들 수 있습니다. 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르고, `/claim info`로 서 있는 땅의 Claim을 봅니다. 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
+## 관리자 도구 (`/gcadmin`)
+
+OP(`gamecore.admin`)용입니다. `/gcadmin status`로 서버 상태, `/gcadmin autosell stop|resume`으로 Auto-Sell Terminal 긴급 중단·재개(재시작해도 유지), `/gcadmin wallet grant|take <플레이어> <금액>`·`wallet reset <플레이어>`로 테스터 지갑을 조정하고, `/gcadmin tx <거래 ID>`로 원장 항목을, `/gcadmin log`로 관리자 기록을 봅니다. 관리자의 지갑 변경은 `admin.*` 사유와 `admin_events` 테이블로 실제 경제와 구분해 기록합니다. 자세한 내용은 [docs/admin.md](docs/admin.md)에 있습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.

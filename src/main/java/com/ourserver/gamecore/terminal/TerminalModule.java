@@ -27,6 +27,8 @@ import java.util.Objects;
  */
 public final class TerminalModule {
 
+    private final com.ourserver.gamecore.admin.AutoSellSwitch autoSell;
+
     private final Plugin plugin;
     private final CustomItems items;
     private final NamespacedKey frameRecipeKey;
@@ -36,7 +38,9 @@ public final class TerminalModule {
     private final ClaimIndex claims;
     private TerminalSellCycle sellCycle;
 
-    public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable, ClaimIndex claims) {
+    public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable, ClaimIndex claims,
+                          com.ourserver.gamecore.admin.AutoSellSwitch autoSell) {
+        this.autoSell = java.util.Objects.requireNonNull(autoSell, "autoSell");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.items = Objects.requireNonNull(items, "items");
         this.sales = Objects.requireNonNull(sales, "sales");
@@ -58,7 +62,7 @@ public final class TerminalModule {
         // Players already online (a plugin reload) do not join again; settle their records now.
         server.getOnlinePlayers().forEach(journal::recover);
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
-        sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales);
+        sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales, autoSell);
         sellCycle.start();
         TerminalCommand command = new TerminalCommand(plugin, blocks, claims);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> command.register(event.registrar()));
