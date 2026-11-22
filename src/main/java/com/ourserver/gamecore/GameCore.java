@@ -19,6 +19,7 @@ import com.ourserver.gamecore.compression.CompressionModule;
 import com.ourserver.gamecore.compression.CompressionRegistry;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.economy.WalletService;
+import com.ourserver.gamecore.guide.GuideCommand;
 import com.ourserver.gamecore.identity.PlayerAccountService;
 import com.ourserver.gamecore.identity.PlayerLoginListener;
 import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
@@ -125,6 +126,10 @@ public final class GameCore extends JavaPlugin {
 
         EconomyReportCommand economyReport = new EconomyReportCommand(services.database(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> economyReport.register(event.registrar()));
+
+        GuideCommand guide = new GuideCommand(this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(guide, this);
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
