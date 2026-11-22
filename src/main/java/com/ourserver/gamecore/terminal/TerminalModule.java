@@ -53,7 +53,10 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalFrameCraftListener(frameRecipeKey, items.identifier()), plugin);
         plugins.registerEvents(new AutoSellTerminalCraftListener(terminalRecipeKey, items.identifier()), plugin);
         TerminalBlocks blocks = new TerminalBlocks(plugin);
-        plugins.registerEvents(new TerminalBlockListener(plugin, blocks, claims, items.identifier(), items.factory()), plugin);
+        TerminalPlacementJournal journal = new TerminalPlacementJournal(plugin, blocks, items.factory());
+        plugins.registerEvents(new TerminalBlockListener(plugin, blocks, claims, journal, items.identifier(), items.factory()), plugin);
+        // Players already online (a plugin reload) do not join again; settle their records now.
+        server.getOnlinePlayers().forEach(journal::recover);
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
         sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales);
         sellCycle.start();
