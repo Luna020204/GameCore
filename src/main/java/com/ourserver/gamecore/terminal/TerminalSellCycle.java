@@ -45,7 +45,8 @@ import java.util.logging.Logger;
  *   <li>Failed: retried once with the same transaction ID, which never pays twice. If that fails too,
  *       the items are kept back and logged for an admin, as for {@code /sell} (risk M1-M3 in
  *       docs/market.md).</li>
- *   <li>A terminal has at most one sale running; corrupt terminals are skipped.</li>
+ *   <li>A terminal has at most one sale running; paused and corrupt terminals are skipped. A
+ *       sale's amount and time are kept on the terminal for {@code /terminal info}.</li>
  * </ul>
  */
 final class TerminalSellCycle implements Runnable {
@@ -103,7 +104,7 @@ final class TerminalSellCycle implements Runnable {
         }
         TerminalBlockData data = terminal.data();
         if (!shouldSell(plugin.getServer().getPlayer(data.registeredOwner()) != null,
-                selling.contains(data.terminalId()))) {
+                blocks.readStatus(barrel).paused(), selling.contains(data.terminalId()))) {
             return;
         }
         Inventory stock = barrel.getInventory();
@@ -167,6 +168,9 @@ final class TerminalSellCycle implements Runnable {
             return;
         }
         selling.remove(data.terminalId());
+        if (result instanceof SaleResult.Sold sold) {
+            recordSale(data, place, sold.total().minor(), sold.entry().createdAt());
+        }
         if (result instanceof SaleResult.Rejected rejected) {
             logger.info("Terminal " + data.terminalId() + " at " + describe(place) + " could not sell ("
                     + rejected.reason() + ": " + rejected.detail() + "); its items were put back");
@@ -192,9 +196,23 @@ final class TerminalSellCycle implements Runnable {
         leftover.forEach(item -> world.dropItemNaturally(center, item));
     }
 
-    /** A terminal sells when its Registered Owner is online and it has no sale running yet. */
-    static boolean shouldSell(boolean ownerOnline, boolean saleRunning) {
-        return ownerOnline && !saleRunning;
+    // For /terminal info. Only if the same terminal is still there; a sale is never undone for this.
+    private void recordSale(TerminalBlockData data, Location place, long minor, long at) {
+        World world = place.getWorld();
+        if (world == null || !world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4)) {
+            return;
+        }
+        var block = world.getBlockAt(place);
+        if (block.getState(false) instanceof Barrel barrel
+                && blocks.read(barrel) instanceof TerminalBlockData.Decoded.Terminal terminal
+                && terminal.data().terminalId().equals(data.terminalId())) {
+            blocks.writeStatus(block, blocks.readStatus(barrel).withSale(minor, at));
+        }
+    }
+
+    /** A terminal sells when its Registered Owner is online, it is not paused, and no sale is running. */
+    static boolean shouldSell(boolean ownerOnline, boolean paused, boolean saleRunning) {
+        return ownerOnline && !paused && !saleRunning;
     }
 
     private static String describe(Location place) {

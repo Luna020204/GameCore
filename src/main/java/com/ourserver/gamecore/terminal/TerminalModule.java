@@ -3,6 +3,7 @@ package com.ourserver.gamecore.terminal;
 import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.economy.SellService;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
@@ -53,6 +54,8 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
         sellCycle = new TerminalSellCycle(plugin, blocks, items.identifier(), sellable, sales);
         sellCycle.start();
+        TerminalCommand command = new TerminalCommand(plugin, blocks);
+        plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> command.register(event.registrar()));
 
         for (Recipe recipe : List.of(frameRecipe(), terminalRecipe())) {
             NamespacedKey key = ((Keyed) recipe).getKey();

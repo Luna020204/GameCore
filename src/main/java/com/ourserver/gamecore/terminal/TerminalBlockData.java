@@ -44,6 +44,11 @@ public record TerminalBlockData(UUID terminalId, UUID registeredOwner, UUID payo
         return new TerminalBlockData(UUID.randomUUID(), placer, placer, now);
     }
 
+    /** The same terminal paying someone else. */
+    public TerminalBlockData withPayoutRecipient(UUID recipient) {
+        return new TerminalBlockData(terminalId, registeredOwner, Objects.requireNonNull(recipient, "recipient"), placedAt);
+    }
+
     /** The fields to store, by name. */
     public Map<String, String> encode() {
         return Map.of(
