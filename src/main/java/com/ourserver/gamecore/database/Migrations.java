@@ -194,11 +194,35 @@ public final class Migrations {
                     + " CHECK (typeof(used_at) = 'integer' AND used_at >= 0)"
                     + ")");
 
+    /**
+     * GDD 6.2 admin tools: an append-only log of admin actions (test grants, wallet resets, the
+     * emergency auto-sell stop), kept apart from player economy activity. The actor is null for the
+     * console. The emergency stop's current state is its latest event, so it survives restarts.
+     */
+    static final Migration V7_ADMIN_EVENTS = Migration.ofStatements(7, "Create admin events",
+            "CREATE TABLE admin_events ("
+                    + " event_id INTEGER PRIMARY KEY,"
+                    + " actor_uuid TEXT,"
+                    + " action TEXT NOT NULL,"
+                    + " detail TEXT NOT NULL,"
+                    + " created_at INTEGER NOT NULL,"
+                    + " CHECK (actor_uuid IS NULL OR (typeof(actor_uuid) = 'text' AND actor_uuid GLOB '" + UUID_PATTERN + "')),"
+                    + " CHECK (typeof(action) = 'text' AND length(action) BETWEEN 1 AND 64"
+                    + " AND action NOT GLOB '*[^a-z0-9_.]*'),"
+                    + " CHECK (typeof(detail) = 'text' AND length(detail) <= 1000),"
+                    + " CHECK (typeof(created_at) = 'integer' AND created_at >= 0)"
+                    + ")",
+            "CREATE INDEX admin_events_action ON admin_events(action, event_id)",
+            "CREATE TRIGGER admin_events_no_update BEFORE UPDATE ON admin_events"
+                    + " BEGIN SELECT RAISE(ABORT, 'admin events are immutable'); END",
+            "CREATE TRIGGER admin_events_no_delete BEFORE DELETE ON admin_events"
+                    + " BEGIN SELECT RAISE(ABORT, 'admin events are immutable'); END");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
         return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
-                V6_STARTER_VOUCHERS);
+                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS);
     }
 }
