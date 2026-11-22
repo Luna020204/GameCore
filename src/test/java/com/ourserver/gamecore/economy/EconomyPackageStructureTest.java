@@ -72,6 +72,37 @@ class EconomyPackageStructureTest {
     }
 
     @Test
+    void onlyTheLoginParticipantCreatesWallets() throws IOException {
+        Pattern creates = Pattern.compile("\\.ensureWallet\\(");
+        for (Path file : javaFiles(MAIN)) {
+            if (!file.getFileName().toString().equals("WalletLoginParticipant.java")) {
+                assertNull(forbiddenUse(Files.readString(file), List.of(creates)), file + " creates wallets");
+            }
+        }
+        assertEquals(creates.pattern(), forbiddenUse(Files.readString(ECONOMY.resolve("WalletLoginParticipant.java")), List.of(creates)));
+    }
+
+    @Test
+    void theWalletServiceCannotCreateAWalletOrPayTheGrant() throws IOException {
+        String forbidden = forbiddenUse(Files.readString(ECONOMY.resolve("WalletService.java")), List.of(
+                Pattern.compile("ensureWallet"), Pattern.compile("insertIfAbsent"), Pattern.compile("walletInit"),
+                Pattern.compile("WALLET_INITIAL")));
+
+        assertNull(forbidden, "WalletService uses " + forbidden);
+    }
+
+    @Test
+    void onlyTheRepositoryAndTheProvisionerInsertWallets() throws IOException {
+        Pattern inserts = Pattern.compile("insertIfAbsent\\(");
+        for (Path file : javaFiles(ECONOMY)) {
+            String name = file.getFileName().toString();
+            if (!List.of("WalletRepository.java", "SqliteWalletRepository.java", "WalletProvisioner.java").contains(name)) {
+                assertNull(forbiddenUse(Files.readString(file), List.of(inserts)), file + " inserts wallets");
+            }
+        }
+    }
+
+    @Test
     void reservedAndRelaxedFactoriesAreNotPublic() throws NoSuchMethodException {
         assertNotPublic(TransactionId.class.getDeclaredMethod("walletInit", UUID.class));
         assertNotPublic(TransactionId.class.getDeclaredMethod("stored", String.class));

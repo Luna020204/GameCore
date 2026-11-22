@@ -98,11 +98,11 @@ ID 명명 규칙, 버전 관리, 새 아이템 등록 방법, 다른 모듈에�
 
 ## 응축 (Compression)
 
-원본 자원 576개를 응축 아이템 1개(Tier 1)로 묶는 시스템입니다. 첫 베타에서 활성화된 응축 아이템은 **Condensed Bone Meal**(`condensed_bone_meal`) 하나입니다. 작업대에서 만드는 기능은 GC-302에서 추가됩니다.
+원본 자원 576개를 응축 아이템 1개(Tier 1)로 묶는 시스템입니다. 첫 베타에서 활성화된 응축 아이템은 **Condensed Bone Meal**(`condensed_bone_meal`) 하나입니다. 작업대 3×3의 9칸 모두에 바닐라 본밀을 64개씩(576개) 놓으면 결과 칸에 Condensed Bone Meal이 나옵니다. 클릭, Shift 클릭으로 가져갈 수 있고, 놓을 자리가 없으면 재료를 소비하지 않습니다. 레시피 책에는 나오지 않고 Crafter로는 만들 수 없습니다.
 
 응축 아이템은 바닐라 방식으로 소비되지 않습니다. 비료로 쓸 수 없고, 디스펜서에서 발사되지 않으며, 뼈 블록·흰색 염료 같은 바닐라 제작이나 Crafter의 재료로도 쓰이지 않습니다. 바닐라 본밀과, 이름만 "Condensed Bone Meal"로 바꾼 본밀은 평소대로 동작합니다.
 
-Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준은 [docs/compression.md](docs/compression.md)에 정리되어 있습니다.
+Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준, 작업대 제작 방법과 클릭 방식, 강제 종료 위험(R1~R4)은 [docs/compression.md](docs/compression.md)에 정리되어 있습니다.
 
 ## 터미널 (Terminal)
 
@@ -181,7 +181,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 기존 `config.yml`에 이 키가 없으면 기본값(5초, 0 minor)을 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
 
-**초기 지급을 0보다 크게 올리기 전에** [docs/economy.md](docs/economy.md#로그인-연동-pr3b)의 D16 항목을 확인하세요. 아직 결정되지 않은 정책이 있습니다.
+**지갑과 초기 지급은 로그인에서만 만들어집니다**(D16). 이미 지갑이 있는 플레이어는 오프라인이어도 거래할 수 있습니다. **초기 지급을 0보다 크게 올리기 전에** 이미 지갑을 받은 플레이어에게는 소급되지 않는다는 점을 확인하세요. 자세한 내용은 [docs/economy.md](docs/economy.md#지갑-생성과-초기-지급-pr3-d16)에 있습니다.
 
 계정이나 지갑을 기록하지 못하면 GameCore가 접속을 거부합니다. 플레이어에게는 `Could not load your GameCore account. Please try again in a moment.`가 보이고, 서버 로그에는 원인과 함께 `Refused login of <이름> (<UUID>): ...`가 WARNING으로 남습니다.
 
@@ -205,7 +205,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 - 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
 - DB 오류 때는 `Could not read your balance. Please try again in a moment.`가 보이고 서버 로그에 WARNING이 남습니다. 잔액을 0으로 표시하지 않습니다.
 
-아직 잔액을 바꾸는 플레이어 명령은 없습니다. 초기 지급 대상에 관한 D16 정책도 아직 결정되지 않았습니다([docs/economy.md](docs/economy.md#로그인-연동-pr3b)). 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
+아직 잔액을 바꾸는 플레이어 명령은 없습니다. 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
 
 ## 판매 명령어 (`/sell`)
 

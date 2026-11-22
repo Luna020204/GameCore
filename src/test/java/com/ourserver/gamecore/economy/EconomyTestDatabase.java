@@ -70,6 +70,13 @@ final class EconomyTestDatabase implements AutoCloseable {
         exec("INSERT INTO players VALUES ('" + id + "', 'p" + id.toString().substring(0, 8) + "', 1, 1)");
     }
 
+    /** The player logs in: their wallet is made the only way production makes one, in a transaction of its own. */
+    void login(WalletProvisioning provisioning, UUID... ids) throws Exception {
+        for (UUID id : ids) {
+            inTransaction(connection -> provisioning.ensureWallet(connection, id, 1));
+        }
+    }
+
     <T> T submit(SqlWork<T> work) throws Exception {
         return await(database.submit(work));
     }

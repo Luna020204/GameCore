@@ -2,6 +2,7 @@ package com.ourserver.gamecore.compression;
 
 import com.ourserver.gamecore.common.item.CustomItems;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 import java.util.Objects;
 
 /**
@@ -21,7 +22,9 @@ public final class CompressionModule {
 
     public void enable() {
         CompressionRegistry registry = CompressionRegistry.ofEnabled();
-        plugin.getServer().getPluginManager()
-                .registerEvents(new CompressionItemGuard(registry, items.identifier()), plugin);
+        PluginManager plugins = plugin.getServer().getPluginManager();
+        plugins.registerEvents(new CompressionItemGuard(registry, items.identifier()), plugin);
+        plugins.registerEvents(new CompressionCraftListener(plugin,
+                CondensedRecipe.CONDENSED_BONE_MEAL, items.identifier(), items.factory()), plugin);
     }
 }

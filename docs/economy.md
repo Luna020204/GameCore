@@ -9,9 +9,9 @@ GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는
 ## 현재 상태와 배포 주의 (PR3B 기준)
 
 - **연결된 것:** `GameCoreServices`가 시작할 때 `economy.starting-balance-minor`를 읽고, `EconomyServices`를 만들고, 원장 유형 검사를 기다립니다. `PlayerAccountService`는 로그인 트랜잭션에서 로그인 참여자를 호출합니다. `GameCore.wallets()`로 `WalletService`를 얻을 수 있습니다.
-- **서버에서 지금 일어나는 것:** 플레이어가 접속하면 지갑이 만들어지고, 초기 잔액이 0보다 크면 지급됩니다(기본값 0). 운영 코드에서 `WalletService`를 부르는 곳은 `/balance`의 조회(`wallet`)뿐이어서, 그 밖의 거래는 일어나지 않습니다.
+- **서버에서 지금 일어나는 것:** 플레이어가 접속하면 지갑이 만들어지고, 초기 잔액이 0보다 크면 지급됩니다(기본값 0). **지갑은 로그인에서만 만들어집니다**(D16). 운영 코드에서 `WalletService`를 부르는 곳은 `/balance`의 조회(`wallet`)뿐이어서, 그 밖의 거래는 일어나지 않습니다.
 - **시작 시 검사:** 설정이 잘못되면 DB를 열기 전에, 원장 유형이 이 버전과 맞지 않거나 검사가 제한 시간(`database.startup-timeout-seconds`, 열기·마이그레이션과 별도로 한 번 더) 안에 끝나지 않으면 DB를 닫고 GameCore를 비활성화합니다.
-- **실패한 거래는 아무것도 남기지 않습니다.** 거절되거나 실패한 거래는 그 트랜잭션에서 새로 만든 지갑과 초기 지급(MINT)까지 함께 롤백됩니다.
+- **실패한 거래는 아무것도 남기지 않습니다.** 거절되거나 실패한 거래는 트랜잭션 전체가 롤백됩니다. 거래는 지갑이나 초기 지급을 만들지 않습니다.
 - **커밋 결과가 불명확할 때(`CommitOutcomeUnknownException`, 시간 초과 등):** **새 Transaction ID를 만들지 마세요.** 원래 ID로 `findTransaction(id)`를 확인하고, 없으면 **같은 ID와 같은 내용**으로 다시 요청합니다. `CommitOutcomeUnknownException`이면 매니저가 FAILED가 되므로 서버를 재시작한 뒤에 확인합니다. 새 ID로 보내면 같은 거래가 두 번 반영될 수 있습니다.
 - **⚠️ PR1이 병합된 뒤 서버를 시작하면 V2가 자동으로 적용됩니다.** `Migrations.all()`에 V2가 들어 있어서, GameCore가 시작하면서 마이그레이션을 실행할 때 `ledger_entry_types`, `wallets`, `ledger_entries`를 만듭니다. 로그에 `Database ready at schema version 2`가 남습니다.
   - **스키마 변경은 되돌릴 수 없습니다.** 마이그레이션은 앞으로만 진행하고, V2가 적용된 DB를 이전 버전 GameCore로 열면 시작을 거부합니다.
@@ -118,14 +118,15 @@ DB가 직접 강제하는 규칙:
 ### 결과
 - `Applied(entry)`: 이번 호출로 잔액이 바뀌었습니다.
 - `AlreadyApplied(entry)`: 같은 ID와 같은 내용(유형, 송신자, 수신자, 금액, reason)의 요청이 이미 반영됐습니다. 이번에는 아무것도 바뀌지 않았습니다. 지금 잔액이 부족해도 이미 반영된 요청이면 이 결과입니다.
-- `Rejected(reason, detail)`: 아무것도 바뀌지 않았습니다. 이 트랜잭션에서 새로 만든 지갑과 초기 지급까지 함께 롤백됩니다.
+- `Rejected(reason, detail)`: 아무것도 바뀌지 않았고 Transaction ID도 소비되지 않습니다.
   - DB를 거치지 않고 바로 거절하는 경우: 0원(`INVALID_AMOUNT`), 같은 계정 간 이체(`SAME_ACCOUNT`)
-  - 트랜잭션 안에서 거절하는 경우: `TRANSACTION_ID_CONFLICT`, `UNKNOWN_PLAYER`, `INSUFFICIENT_FUNDS`, `BALANCE_LIMIT`
+  - 트랜잭션 안에서 거절하는 경우: `TRANSACTION_ID_CONFLICT`, `UNKNOWN_PLAYER`, `NO_WALLET`, `INSUFFICIENT_FUNDS`, `BALANCE_LIMIT`
+  - `UNKNOWN_PLAYER`는 그 UUID의 계정이 없다는 뜻이고, `NO_WALLET`은 계정은 있지만 지갑이 없다는 뜻입니다. `NO_WALLET`은 그 플레이어가 로그인한 뒤 같은 ID로 다시 요청하면 처리될 수 있습니다.
 - **실패한 Future:** null 인자(`NullPointerException`, DB 작업 없음), 잘못된 이력 페이지(`IllegalArgumentException`), 그리고 DB 오류입니다. **DB 오류는 "반영 안 됨"을 뜻하지 않습니다.** `findTransaction(id)`로 확인하거나, 같은 ID로 같은 요청을 다시 보내세요. 최대 한 번만 반영됩니다.
 
 ### 한 거래의 처리 순서 (`inTransaction` 하나)
-1. Transaction ID로 원장을 조회합니다. 있으면 내용을 비교해 `AlreadyApplied` 또는 `TRANSACTION_ID_CONFLICT`로 끝납니다. **이 단계에서 끝나면 지갑 생성이나 초기 지급 같은 변경이 일어나지 않습니다.**
-2. 거래에 관련된 지갑마다 `WalletProvisioning.ensureWallet`을 부릅니다. 지갑이 없으면 이때 만들어지고 초기 지급이 들어갈 수 있으며, 계정이 없으면 `UNKNOWN_PLAYER`입니다.
+1. Transaction ID로 원장을 조회합니다. 있으면 내용을 비교해 `AlreadyApplied` 또는 `TRANSACTION_ID_CONFLICT`로 끝납니다.
+2. 거래에 관련된 지갑을 송신자, 수신자 순서로 읽습니다(`WalletProvisioning.findWallet`). **지갑을 만들지 않습니다.** 지갑이 없으면 `NO_WALLET`, 계정이 없으면 `UNKNOWN_PLAYER`로 거래 전체를 거절합니다. 지갑이 있으면 주인이 오프라인이어도 거래할 수 있습니다.
 3. 쓰기 전에 **송금자 잔액과 수령자 상한을 모두 검사합니다.** 실패하면 내부 예외로 트랜잭션 전체를 롤백한 뒤 `Rejected`로 돌려줍니다.
 4. 잔액을 바꿉니다(조건부 UPDATE). 3단계를 통과했는데 영향 행이 0이면 정상적으로는 일어날 수 없는 상황이라 **예외로 롤백하고 Future를 실패**시킵니다. 그래서 `debit`·`credit`의 `false`는 "지갑 없음"(2단계)이나 "잔액·상한"(3단계)과 섞이지 않고, 한쪽만 바뀐 채 커밋되는 일이 없습니다.
 5. 원장 한 행을 씁니다. 실패하면 잔액 변경까지 모두 롤백됩니다.
@@ -144,7 +145,7 @@ DB가 직접 강제하는 규칙:
 | `loginParticipant()` | 로그인 트랜잭션에서 지갑을 보장하는 `LoginParticipant`(identity의 인터페이스). 항상 같은 인스턴스 |
 | `verifyLedgerTypes()` | 시작 시 유형 검사(`LedgerTypeCheck`)를 DB 스레드에 넣고 `CompletableFuture<Void>`를 돌려줍니다 |
 
-- `create`는 `WalletProvisioner`를 **하나만** 만들어 `WalletService`와 로그인 참여자가 함께 씁니다. 그래서 지갑을 거래가 먼저 만들든 로그인이 먼저 만들든 같은 규칙으로 한 번만 만들어지고, 초기 지급도 한 번입니다. Provisioner, 로그인 참여자 클래스, Repository는 패키지 밖에 공개하지 않습니다.
+- `create`는 `WalletProvisioner`를 **하나만** 만들어 `WalletService`와 로그인 참여자에게 넘깁니다. 로그인 참여자만 지갑을 만들고(`ensureWallet`), `WalletService`는 읽기만 합니다(`findWallet`). Provisioner, 로그인 참여자 클래스, Repository는 패키지 밖에 공개하지 않습니다.
 - `verifyLedgerTypes()`는 읽기만 합니다. 유형이 맞으면 정상 완료되고(DB에만 있는 유형은 경고 로그), Java 유형이 DB에 없거나 형태가 다르면 `IllegalStateException`, 테이블을 읽지 못하면 `DatabaseException`으로 실패합니다.
   - **결과를 기다리는 것, 시간 제한, 실패 시 시작 중단은 호출자의 책임입니다.** `GameCoreServices`가 맡습니다.
   - **DB 스레드에서 부르면 안 됩니다.** `DatabaseManager.submit` 규칙대로 그 자리에서 `IllegalStateException`이 납니다.
@@ -159,11 +160,26 @@ PlayerAccountService accounts = new PlayerAccountService(database, clock, List.o
 WalletService wallets = economy.wallets();
 ```
 
-## 지갑 생성과 초기 지급 (PR3)
+## 지갑 생성과 초기 지급 (PR3, D16)
 
-- `WalletService`는 지갑 생성을 `WalletProvisioning` 계약에 맡깁니다(PR2). 계약: 호출자의 트랜잭션 안에서만 동작하고 트랜잭션을 열거나 끝내지 않음, 계정 없는 UUID는 `UnknownPlayer`, 기존 지갑은 `Existing`이고 다시 지급하지 않음, 새 지갑은 잔액 0으로 만들고 초기 지급이 0보다 크면 `sys:wallet-init:<uuid>` MINT 한 건을 같은 트랜잭션에 기록한 뒤 `Created`
+**지갑과 초기 지급은 로그인에서만 만들어집니다(D16 C안, MS-63).** 이 규칙은 지갑의 생성에 관한 것입니다. 이미 지갑이 있는 플레이어는 오프라인이어도 거래할 수 있습니다.
+
+| 상황 | 결과 |
+|---|---|
+| 로그인, 지갑 없음 | 지갑 생성, 초기 지급 1회 |
+| 로그인, 지갑 있음 | 변화 없음 |
+| 거래, 지갑 있음(온라인·오프라인 무관) | 기존 규칙대로 처리 |
+| 거래, 계정은 있고 지갑 없음 | `Rejected(NO_WALLET)`, 아무것도 안 바뀜, ID 소비 안 됨 |
+| 거래, 계정 없음 | `Rejected(UNKNOWN_PLAYER)`, 아무것도 안 바뀜, ID 소비 안 됨 |
+
+한 거래의 송신자나 수신자 중 하나라도 지갑이 없으면 거래 전체를 거절합니다. 둘 다 문제이면 송신자를 먼저 판단합니다.
+
+**계약 `WalletProvisioning`**
+- `ensureWallet`: 로그인 참여자만 호출합니다. 호출자의 트랜잭션 안에서만 동작하고 트랜잭션을 열거나 끝내지 않음, 계정 없는 UUID는 `UnknownPlayer`, 기존 지갑은 `Existing`이고 다시 지급하지 않음, 새 지갑은 잔액 0으로 만들고 초기 지급이 0보다 크면 `sys:wallet-init:<uuid>` MINT 한 건을 같은 트랜잭션에 기록한 뒤 `Created`
+- `findWallet`: `WalletService`가 호출합니다. 읽기만 하며 `Found`, `NoWallet`, `UnknownPlayer` 중 하나를 돌려줍니다.
 - 실제 구현은 패키지 내부 `WalletProvisioner`입니다. 계정 확인은 호출자의 연결로 `players` 테이블을 읽어서 합니다(`SELECT 1 FROM players WHERE player_uuid = ?`).
 - `players`에 계정이 있는 UUID에만 지갑을 만듭니다.
+- `EconomyPackageStructureTest`가 `ensureWallet` 호출이 `WalletLoginParticipant`에만 있는지 검사합니다.
 
 **설정 `economy.starting-balance-minor` (`EconomySettings`)**
 - 단위는 minor(1 coin = 100 minor)이고, 범위는 **0 ~ 10^15 minor**입니다. 기본값은 **0**입니다.
@@ -178,7 +194,7 @@ WalletService wallets = economy.wallets();
 - **설정 변경은 기존 지갑에 소급하지 않습니다.** 바뀐 값은 그 뒤 새로 만들어지는 지갑에만 적용됩니다. 예: 0에서 양수로 바꾸면, 이미 잔액 0으로 지갑이 생긴 플레이어는 받지 못합니다.
 - 새로 만든 지갑인데 그 지급 ID가 원장에 이미 있으면(정상적으로는 FK 때문에 생길 수 없음) 다시 지급하지 않고 `IllegalStateException`으로 호출자의 트랜잭션 전체를 롤백합니다.
 
-**계정 없는 UUID(`UnknownPlayer`)의 처리는 호출 경로마다 다릅니다.**
+**계정 없는 UUID의 처리는 호출 경로마다 다릅니다.**
 
 | 경로 | 결과 |
 |---|---|
@@ -196,10 +212,11 @@ WalletService wallets = economy.wallets();
 - **지갑 없는 기존 계정:** 계정이 새것인지와 상관없이, 다음 로그인에서 지갑과 초기 지급이 생깁니다. V2 배포 뒤 처음 접속하는 기존 플레이어가 여기에 해당합니다.
 - **입장을 보장하지 않습니다(Policy A의 한계).** 기록 뒤의 재검사 거부, 연결 종료, 시간 초과 뒤의 커밋에서는 입장하지 못한 플레이어에게도 지갑과 지급이 남습니다. 회수하지 않고 다시 지급하지도 않습니다. 목록은 [identity.md의 알려진 한계](identity.md#알려진-한계)에 있습니다.
 
-**⚠️ D16: 결정되지 않은 정책 충돌**
-- 로그인 경로는 서버의 1차 접속 심사를 통과한 플레이어에게 지급합니다(Policy A). 반면 `WalletService`는 `players`에 계정만 있으면 지갑과 초기 지급을 만들고, 접속 자격은 보지 않습니다(설계 Rev.4의 D16: 오프라인 수령자 지급).
-- 그래서 GC-003 때 화이트리스트나 밴으로 거부되면서 계정이 남은 UUID도 거래 상대가 되면 지급받을 수 있습니다.
-- 지갑을 만들거나 잔액을 바꾸는 `WalletService` 메서드(`mint`, `sink`, `transfer`)를 호출하는 운영 코드가 없고 기본값이 0이어서 지금은 영향이 없습니다. `/balance`는 조회만 하므로 이 충돌과 무관합니다. **결정 전까지는 초기 잔액을 0보다 크게 올리거나 `WalletService`를 플레이어 거래 기능에 연결하지 마세요.**
+**D16: 결정된 정책 (C안, MS-63)**
+- Justin과 Luna가 합의했습니다. 설계 Rev.4의 "오프라인 수령자 지급"을 대체합니다. 거래는 지갑을 만들지 않으므로, GC-003 때 거부되면서 계정만 남은 UUID는 거래만으로 지급받지 못합니다.
+- **유지되는 것:** 로그인 처리 시점(Policy A)은 그대로입니다. 위의 한계대로, 커밋 뒤 입장하지 못해도 지갑과 지급은 남습니다.
+- **별도 정책으로 남은 것:** 밴·화이트리스트 자격은 거래에서 확인하지 않습니다. 지갑이 있으면 밴된 계정도 거래 상대가 될 수 있으므로, 플레이어 거래 기능을 만들 때 정해야 합니다.
+- **초기 잔액 인상은 별도 결정입니다.** 설정 변경은 소급하지 않으므로, 잔액 0으로 지갑을 받은 플레이어는 값을 올려도 받지 못합니다.
 
 ## 잔액 조회 명령: `/balance`, `/bal` (MS-62)
 

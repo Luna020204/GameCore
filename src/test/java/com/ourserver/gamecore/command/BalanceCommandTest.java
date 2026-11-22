@@ -14,6 +14,7 @@ import com.ourserver.gamecore.economy.Reason;
 import com.ourserver.gamecore.economy.TransactionId;
 import com.ourserver.gamecore.economy.WalletResult;
 import com.ourserver.gamecore.economy.WalletService;
+import com.ourserver.gamecore.identity.PlayerAccount;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
@@ -105,6 +106,7 @@ class BalanceCommandTest {
     private final FakeSender bob = new FakeSender(BOB);
 
     private DatabaseManager database;
+    private EconomyServices economy;
     private WalletService wallets;
     private BalanceCommand command;
 
@@ -113,8 +115,8 @@ class BalanceCommandTest {
         database = new DatabaseManager(tempDir.resolve("gamecore.db"), databaseLogger);
         await(database.open());
         await(new MigrationRunner(Migrations.all(), Clock.systemUTC(), databaseLogger).migrate(database));
-        wallets = EconomyServices.create(database, new EconomySettings(STARTING_BALANCE), Clock.systemUTC(),
-                databaseLogger).wallets();
+        economy = EconomyServices.create(database, new EconomySettings(STARTING_BALANCE), Clock.systemUTC(), databaseLogger);
+        wallets = economy.wallets();
         command = new BalanceCommand(wallets, server.plugin());
         dispatcher.getRoot().addChild(command.build());
         server.online.put(ALICE, alice.player());
@@ -176,6 +178,11 @@ class BalanceCommandTest {
     @Test
     void lookingAtABalanceChangesNothingInTheDatabase() throws Exception {
         addPlayer(ALICE);
+        PlayerAccount account = new PlayerAccount(ALICE, "alice", 1, 1);
+        await(database.inTransaction(connection -> {
+            economy.loginParticipant().onLogin(connection, account, false);
+            return null;
+        }));
         assertTrue(await(wallets.mint(TransactionId.of("m1"), ALICE, Money.ofMinor(5), PAY)) instanceof WalletResult.Applied);
         List<String> before = allRows();
         assertEquals(2, count("ledger_entries"), "the initial grant and the mint");

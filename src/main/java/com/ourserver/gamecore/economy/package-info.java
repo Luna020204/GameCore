@@ -17,6 +17,8 @@
  *   <li>Only the wallet service and the provisioner behind it write the ledger, only with the
  *       {@link com.ourserver.gamecore.economy.LedgerEntryType} constants, and every balance change
  *       is written together with its ledger entry in one transaction.</li>
+ *   <li>Wallets and the initial grant are created only at login. Transactions use existing wallets,
+ *       online or offline, and refuse an account without one.</li>
  *   <li>Dependencies point one way: economy may use identity and database; they never use economy.
  *       No Bukkit or Paper API is used here.</li>
  * </ul>

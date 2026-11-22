@@ -247,6 +247,7 @@ class WalletProvisionerTest {
     @Test
     void repeatedCallsNeverResetTheBalance() throws Exception {
         WalletProvisioner provisioner = provisioner(GRANT);
+        ensure(provisioner, A);
         WalletService service = new WalletService(db.database, provisioner, CLOCK);
         assertInstanceOf(WalletResult.Applied.class, await(service.sink(TransactionId.of("s1"), A, Money.ofMinor(200), PAY)));
 
@@ -305,6 +306,7 @@ class WalletProvisionerTest {
 
     @Test
     void theWalletServiceKeepsItsIdempotencyWithTheRealProvisioner() throws Exception {
+        db.login(provisioner(GRANT), A, B);
         WalletService service = new WalletService(db.database, provisioner(GRANT), CLOCK);
         TransactionId id = TransactionId.of("t1");
 
@@ -321,10 +323,10 @@ class WalletProvisionerTest {
     }
 
     @Test
-    void aFirstTransferPaysBothNewWalletsTheirGrantFirst() throws Exception {
+    void aFirstTransferCanSpendTheGrantPaidAtLogin() throws Exception {
+        db.login(provisioner(GRANT), A, B);
         WalletService service = new WalletService(db.database, provisioner(GRANT), CLOCK);
 
-        // A has no wallet yet: its grant arrives in the same transaction and pays for the transfer.
         LedgerEntry transfer = assertInstanceOf(WalletResult.Applied.class,
                 await(service.transfer(TransactionId.of("t1"), A, B, Money.ofMinor(GRANT), PAY))).entry();
 
@@ -335,18 +337,36 @@ class WalletProvisionerTest {
     }
 
     @Test
-    void aRefusedFirstTransferRollsBothGrantsBack() throws Exception {
+    void aTransferBeforeAnyLoginCreatesNoWalletsAndNoGrants() throws Exception {
         WalletService service = new WalletService(db.database, provisioner(GRANT), CLOCK);
 
-        WalletResult.Rejected refused = assertInstanceOf(WalletResult.Rejected.class,
-                await(service.transfer(TransactionId.of("t1"), A, B, Money.ofMinor(GRANT + 1), PAY)));
+        WalletResult.Rejected noWallet = assertInstanceOf(WalletResult.Rejected.class,
+                await(service.transfer(TransactionId.of("t1"), A, B, Money.ofMinor(1), PAY)));
         WalletResult.Rejected unknown = assertInstanceOf(WalletResult.Rejected.class,
-                await(service.transfer(TransactionId.of("t2"), A, GHOST, Money.ofMinor(1), PAY)));
+                await(service.transfer(TransactionId.of("t2"), GHOST, A, Money.ofMinor(1), PAY)));
 
-        assertEquals(RejectReason.INSUFFICIENT_FUNDS, refused.reason());
+        assertEquals(RejectReason.NO_WALLET, noWallet.reason());
         assertEquals(RejectReason.UNKNOWN_PLAYER, unknown.reason());
         assertEquals(0, count("SELECT count(*) FROM wallets"));
         assertEquals(0, count("SELECT count(*) FROM ledger_entries"));
+    }
+
+    // --- finding a wallet ---
+
+    @Test
+    void findingAWalletChangesNothing() throws Exception {
+        WalletProvisioner provisioner = provisioner(GRANT);
+
+        assertInstanceOf(WalletProvisioning.Lookup.NoWallet.class, find(provisioner, A));
+        assertInstanceOf(WalletProvisioning.Lookup.UnknownPlayer.class, find(provisioner, GHOST));
+        assertEquals(0, count("SELECT count(*) FROM wallets"));
+        assertEquals(0, count("SELECT count(*) FROM ledger_entries"));
+
+        ensure(provisioner, A);
+
+        WalletProvisioning.Lookup.Found found = assertInstanceOf(WalletProvisioning.Lookup.Found.class, find(provisioner, A));
+        assertEquals(Money.ofMinor(GRANT), found.wallet().balance());
+        assertEquals(1, grants());
     }
 
     @Test
@@ -362,6 +382,10 @@ class WalletProvisionerTest {
 
     private Provisioned ensure(WalletProvisioning provisioner, UUID owner) throws Exception {
         return await(start(provisioner, owner));
+    }
+
+    private WalletProvisioning.Lookup find(WalletProvisioning provisioner, UUID owner) throws Exception {
+        return db.submit(connection -> provisioner.findWallet(connection, owner));
     }
 
     private CompletableFuture<Provisioned> start(WalletProvisioning provisioner, UUID owner) {

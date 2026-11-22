@@ -10,9 +10,9 @@ import java.util.OptionalLong;
 import java.util.UUID;
 
 /**
- * The {@link WalletProvisioning} GameCore runs with: creates a player's wallet the first time it is
- * needed and pays the configured starting balance as one MINT entry, all on the caller's
- * connection and inside the caller's transaction.
+ * The {@link WalletProvisioning} GameCore runs with: at a player's first login, creates their wallet
+ * and pays the configured starting balance as one MINT entry, all on the caller's connection and
+ * inside the caller's transaction.
  *
  * <p>The grant is paid only by the call that created the wallet. A wallet that already exists is
  * returned as it is, so changing the starting balance later never pays existing wallets.
@@ -76,6 +76,17 @@ final class WalletProvisioner implements WalletProvisioning {
         Wallet wallet = wallets.find(connection, owner).orElseThrow(() ->
                 new IllegalStateException("Wallet " + owner + " was created but could not be read back"));
         return new Provisioned.Created(wallet, grant);
+    }
+
+    @Override
+    public Lookup findWallet(Connection connection, UUID owner) throws SQLException {
+        Objects.requireNonNull(connection, "connection");
+        Objects.requireNonNull(owner, "owner");
+        Optional<Wallet> wallet = wallets.find(connection, owner);
+        if (wallet.isPresent()) {
+            return new Lookup.Found(wallet.get());
+        }
+        return playerExists(connection, owner) ? new Lookup.NoWallet() : new Lookup.UnknownPlayer();
     }
 
     private static boolean playerExists(Connection connection, UUID owner) throws SQLException {

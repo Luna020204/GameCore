@@ -191,9 +191,17 @@ class WalletLoginParticipantTest {
     void aDatabaseErrorIsPassedOnWithoutAPartialGrant() throws Exception {
         WalletProvisioner real = new WalletProvisioner(new EconomySettings(GRANT));
         // Fails after the wallet and grant were written, before the login transaction ends.
-        WalletProvisioning failsAfterGrant = (connection, owner, now) -> {
-            real.ensureWallet(connection, owner, now);
-            throw new SQLException("database error after the grant (test)");
+        WalletProvisioning failsAfterGrant = new WalletProvisioning() {
+            @Override
+            public Provisioned ensureWallet(Connection connection, UUID owner, long now) throws SQLException {
+                real.ensureWallet(connection, owner, now);
+                throw new SQLException("database error after the grant (test)");
+            }
+
+            @Override
+            public Lookup findWallet(Connection connection, UUID owner) throws SQLException {
+                return real.findWallet(connection, owner);
+            }
         };
 
         Throwable failure = rootFailure(startLogin(new WalletLoginParticipant(failsAfterGrant), A, NOW));
