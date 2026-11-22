@@ -21,6 +21,7 @@ import com.ourserver.gamecore.compression.CompressionRegistry;
 import com.ourserver.gamecore.database.BackupSettings;
 import com.ourserver.gamecore.database.DatabaseBackups;
 import com.ourserver.gamecore.database.DatabaseException;
+import com.ourserver.gamecore.economy.LedgerAudit;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.guide.GuideCommand;
 import com.ourserver.gamecore.identity.PlayerAccountService;
@@ -36,6 +37,7 @@ import com.ourserver.gamecore.playtest.PlaytestListener;
 import com.ourserver.gamecore.playtest.PlaytestLog;
 import com.ourserver.gamecore.preflight.PreflightCommand;
 import com.ourserver.gamecore.report.EconomyReportCommand;
+import com.ourserver.gamecore.report.LedgerAuditCommand;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
@@ -138,6 +140,8 @@ public final class GameCore extends JavaPlugin {
 
         EconomyReportCommand economyReport = new EconomyReportCommand(services.database(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> economyReport.register(event.registrar()));
+        LedgerAuditCommand ledgerAudit = new LedgerAuditCommand(new LedgerAudit(services.database()), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> ledgerAudit.register(event.registrar()));
 
         GuideCommand guide = new GuideCommand(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
