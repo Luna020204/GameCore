@@ -1,6 +1,7 @@
 package com.ourserver.gamecore;
 
 import com.ourserver.gamecore.claims.ClaimCommand;
+import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
 import com.ourserver.gamecore.claims.ClaimProtectionListener;
 import com.ourserver.gamecore.command.BalanceCommand;
@@ -109,6 +110,10 @@ public final class GameCore extends JavaPlugin {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
         getServer().getPluginManager().registerEvents(claim, this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);
+        // Its timer is cancelled with every other task in onDisable.
+        ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);
+        getServer().getPluginManager().registerEvents(expiryNotifier, this);
+        expiryNotifier.start();
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);

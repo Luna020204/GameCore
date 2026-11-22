@@ -43,6 +43,8 @@ import java.util.logging.Level;
  *   <li>{@code /claim list}: your claims.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
  *       gives or takes a role in the claim they stand in (GC-103).</li>
+ *   <li>{@code /claim starter}: your free 7-day claim of up to 1,024 blocks on your selection,
+ *       once per account (GC-105); {@code confirm} uses it.</li>
  *   <li>{@code /claim buy <3|7|30>}: rent your selection; shows the price, then
  *       {@code /claim buy <days> confirm} pays and creates it (GC-104).</li>
  *   <li>{@code /claim renew <3|7|30>}: extend the claim you stand in from its current expiry; also
@@ -86,6 +88,9 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("starter")
+                        .executes(context -> withPlayer(context, player -> starter(player, false)))
+                        .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> starter(player, true)))))
                 .then(Commands.literal("buy")
                         .then(Commands.argument("days", IntegerArgumentType.integer(1, 30))
                                 .suggests((context, builder) -> {
@@ -195,6 +200,27 @@ public final class ClaimCommand implements Listener {
                         .append(" blocks), until ").append(TIME.format(Instant.ofEpochMilli(claim.expiresAt())));
             }
             return MINI_MESSAGE.deserialize(text.toString());
+        });
+    }
+
+    private void starter(Player player, boolean confirm) {
+        Selection selection = selections.get(player.getUniqueId());
+        ClaimArea area = selection == null ? null : selection.area();
+        if (area == null) {
+            player.sendMessage(NEED_SELECTION);
+            return;
+        }
+        if (!confirm) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Use your free starter claim on <a> blocks for 7 days?"
+                            + "\n<gray>Up to " + ClaimService.STARTER_MAX_AREA + " blocks, once per account."
+                            + " Type <white>/claim starter confirm</white> to use it.",
+                    Placeholder.unparsed("a", Long.toString(area.area()))));
+            return;
+        }
+        reply(claims.useStarter(player.getUniqueId(), area), player.getUniqueId(), result -> switch (result) {
+            case ClaimService.CreateResult.Created created -> describe("<green>Your starter claim is ready.", created.claim());
+            case ClaimService.CreateResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not done: <reason>",
+                    Placeholder.unparsed("reason", explain(rejected.reason())));
         });
     }
 
@@ -340,6 +366,10 @@ public final class ClaimCommand implements Listener {
             case TOO_MUCH_AREA -> "that player's claims would cover more than " + ClaimService.MAX_TOTAL_AREA + " blocks.";
             case NOT_ACTIVE -> "this claim is not active.";
             case NOT_OWNER -> "only the claim's owner can do that.";
+            case STARTER_USED -> "your free starter claim was used already.";
+            case STARTER_TOO_LARGE -> "a starter claim covers at most " + ClaimService.STARTER_MAX_AREA + " blocks.";
+            case LOCKED_OUT -> "a claim here expired less than " + ClaimService.LOCKOUT.toMinutes()
+                    + " minutes ago; nobody can claim this ground yet.";
         };
     }
 

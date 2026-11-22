@@ -182,10 +182,23 @@ public final class Migrations {
                     + ")",
             "CREATE INDEX claim_members_player ON claim_members(player_uuid)");
 
+    /**
+     * GC-105 (MS-77): the free starter claim voucher, used at most once per account. The primary key
+     * on the player makes a second use impossible even if two requests race.
+     */
+    static final Migration V6_STARTER_VOUCHERS = Migration.ofStatements(6, "Create starter claim vouchers",
+            "CREATE TABLE starter_vouchers ("
+                    + " player_uuid TEXT NOT NULL PRIMARY KEY REFERENCES players(player_uuid),"
+                    + " claim_id TEXT NOT NULL REFERENCES claims(claim_id),"
+                    + " used_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(used_at) = 'integer' AND used_at >= 0)"
+                    + ")");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
-        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS);
+        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
+                V6_STARTER_VOUCHERS);
     }
 }

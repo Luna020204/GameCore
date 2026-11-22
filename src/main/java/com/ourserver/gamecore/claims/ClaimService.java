@@ -35,6 +35,21 @@ public final class ClaimService {
     /** GDD 2.3: all of one account's active claims together cover at most this many blocks. */
     public static final long MAX_TOTAL_AREA = 32_768;
 
+    /** GDD 2.3: the free starter claim covers at most this many blocks. */
+    public static final long STARTER_MAX_AREA = 1_024;
+
+    /** GDD 2.3: the free starter claim lasts this long. */
+    public static final Duration STARTER_DURATION = Duration.ofDays(7);
+
+    /**
+     * GDD 2.5: after a claim expires, nobody, its old owner included, may claim any of its ground
+     * for this long. The ground can be looted meanwhile.
+     */
+    public static final Duration LOCKOUT = Duration.ofMinutes(30);
+
+    /** GDD 2.5: owners are warned this long before a claim expires. */
+    public static final Duration EXPIRY_WARNING = Duration.ofHours(24);
+
     /** The longest a claim can last in one go; the GDD's longest rental is 30 days. */
     public static final Duration MAX_DURATION = Duration.ofDays(30);
 
@@ -112,7 +127,54 @@ public final class ClaimService {
             throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
                     "Overlaps " + overlapping.size() + " active claim(s), first " + overlapping.getFirst().claimId()));
         }
+        List<Claim> lockedOut = claims.findRecentlyExpiredOverlapping(connection, area, now - LOCKOUT.toMillis(), now);
+        if (!lockedOut.isEmpty()) {
+            long freeAt = lockedOut.getFirst().expiresAt() + LOCKOUT.toMillis();
+            throw new Refused(new CreateResult.Rejected(Rejection.LOCKED_OUT,
+                    "Expired claim ground is locked until " + freeAt + " (" + lockoutMinutesLeft(freeAt, now) + " min)"));
+        }
         claims.insert(connection, claim);
+    }
+
+    /**
+     * Uses the owner's free starter voucher (GC-105, GDD 2.3): a claim of at most
+     * {@value #STARTER_MAX_AREA} blocks for 7 days, once per account. It follows every other claim
+     * rule, the limits included, and the voucher is marked used in the same transaction, so a refused
+     * claim leaves the voucher unused.
+     */
+    public CompletableFuture<CreateResult> useStarter(UUID owner, ClaimArea area) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(area, "area");
+        if (area.area() > STARTER_MAX_AREA) {
+            return CompletableFuture.completedFuture(new CreateResult.Rejected(Rejection.STARTER_TOO_LARGE,
+                    "A starter claim covers at most " + STARTER_MAX_AREA + " blocks, not " + area.area()));
+        }
+        long now = clock.millis();
+        Claim claim = new Claim(UUID.randomUUID(), owner, area, now, now + STARTER_DURATION.toMillis());
+        return database.inTransaction(connection -> {
+            if (claims.starterUsed(connection, owner)) {
+                throw new Refused(new CreateResult.Rejected(Rejection.STARTER_USED, "The starter voucher was used already"));
+            }
+            insertChecked(connection, claim);
+            claims.useStarter(connection, owner, claim.claimId(), now);
+            return (CreateResult) new CreateResult.Created(claim);
+        }).thenApply(result -> {
+            if (result instanceof CreateResult.Created created) {
+                index.put(new ActiveClaim(created.claim(), java.util.Map.of()));
+            }
+            return result;
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof Refused refused
+                    ? CompletableFuture.completedFuture(refused.result)
+                    : CompletableFuture.failedFuture(cause);
+        });
+    }
+
+    /** Whether an owner has used their starter voucher. */
+    public CompletableFuture<Boolean> starterUsed(UUID owner) {
+        Objects.requireNonNull(owner, "owner");
+        return database.submit(connection -> claims.starterUsed(connection, owner));
     }
 
     /**
@@ -206,6 +268,19 @@ public final class ClaimService {
         /** The wallet refused the fee (usually not enough money); no claim was created or extended. */
         record NotPaid(Money price, String detail) implements PurchaseResult {
         }
+    }
+
+    /** Whole minutes until a lockout that ends at {@code freeAt} is over, rounded up. */
+    static long lockoutMinutesLeft(long freeAt, long now) {
+        return Math.max(1, Math.ceilDiv(freeAt - now, Duration.ofMinutes(1).toMillis()));
+    }
+
+    /**
+     * Whether an owner should be warned about a claim at {@code now}: it is still active and expires
+     * within {@link #EXPIRY_WARNING}.
+     */
+    public static boolean needsExpiryWarning(Claim claim, long now) {
+        return claim.isActiveAt(now) && claim.expiresAt() - now <= EXPIRY_WARNING.toMillis();
     }
 
     /** The refusal if adding {@code area} to an owner's active claims breaks a limit, otherwise null. */
@@ -345,7 +420,13 @@ public final class ClaimService {
         /** Renewing a claim that is not active (expired, or unknown). */
         NOT_ACTIVE,
         /** Renewing someone else's claim. */
-        NOT_OWNER
+        NOT_OWNER,
+        /** The starter voucher was used already. */
+        STARTER_USED,
+        /** A starter claim larger than {@link #STARTER_MAX_AREA} blocks. */
+        STARTER_TOO_LARGE,
+        /** Overlaps ground of a claim that expired less than {@link #LOCKOUT} ago. */
+        LOCKED_OUT
     }
 
     /** The outcome of {@link #create}. */
