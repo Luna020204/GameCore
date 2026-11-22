@@ -1,6 +1,7 @@
 package com.ourserver.gamecore.command;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ourserver.gamecore.economy.Wallet;
@@ -21,14 +22,16 @@ import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
- * {@code /balance} ({@code /bal}): shows a player their own wallet balance.
+ * {@code /balance} ({@code /bal}): shows a player their own wallet balance. {@code /balance history [page]}
+ * lists their own ledger entries, newest first ({@link BalanceHistory}).
  *
  * <p>Only reads: a player without a wallet is told so, and nothing is created or paid. The command
  * returns as soon as the lookup is queued. The reply is sent later, on the main thread, and only to
@@ -53,6 +56,8 @@ public final class BalanceCommand implements Listener {
     private static final Component NO_WALLET = MINI_MESSAGE.deserialize("<yellow>You don't have a wallet yet.");
     private static final Component LOOKUP_FAILED =
             MINI_MESSAGE.deserialize("<red>Could not read your balance. Please try again in a moment.");
+    private static final Component HISTORY_FAILED =
+            MINI_MESSAGE.deserialize("<red>Could not read your wallet history. Please try again in a moment.");
 
     private final WalletService wallets;
     private final Plugin plugin;
@@ -76,11 +81,27 @@ public final class BalanceCommand implements Listener {
     LiteralCommandNode<CommandSourceStack> build() {
         return Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
-                .executes(this::run)
+                .executes(context -> run(context, this::balanceLookup))
+                .then(Commands.literal("history")
+                        .executes(context -> run(context, id -> historyLookup(id, 1)))
+                        .then(Commands.argument("page", IntegerArgumentType.integer(1, BalanceHistory.MAX_PAGE))
+                                .executes(context -> run(context,
+                                        id -> historyLookup(id, IntegerArgumentType.getInteger(context, "page"))))))
                 .build();
     }
 
-    private int run(CommandContext<CommandSourceStack> context) {
+    private Lookup balanceLookup(UUID id) {
+        return new Lookup(wallets.wallet(id).thenApply(wallet -> wallet.map(BalanceCommand::balance).orElse(NO_WALLET)),
+                LOOKUP_FAILED, "/" + NAME + " could not read the wallet of " + id);
+    }
+
+    private Lookup historyLookup(UUID id, int page) {
+        return new Lookup(wallets.history(id, Long.MAX_VALUE, BalanceHistory.rowsToRead(page))
+                .thenApply(entries -> BalanceHistory.page(entries, id, page, System.currentTimeMillis())),
+                HISTORY_FAILED, "/" + NAME + " history could not read the ledger of " + id);
+    }
+
+    private int run(CommandContext<CommandSourceStack> context, Function<UUID, Lookup> lookup) {
         // The sender, never the executor: /execute as <other> changes only the executor, and the
         // balance shown must belong to whoever typed the command.
         CommandSender sender = context.getSource().getSender();
@@ -101,11 +122,15 @@ public final class BalanceCommand implements Listener {
             sender.sendMessage(STILL_CHECKING);
             return 0;
         }
+        Lookup started;
         try {
-            wallets.wallet(id).whenComplete((wallet, failure) -> deliver(id, request, wallet, failure));
+            started = lookup.apply(id);
         } catch (RuntimeException e) {
-            deliver(id, request, Optional.empty(), e);
+            started = new Lookup(CompletableFuture.failedFuture(e), LOOKUP_FAILED,
+                    "/" + NAME + " could not start a lookup for " + id);
         }
+        Lookup running = started;
+        running.reply().whenComplete((reply, failure) -> deliver(id, request, running, reply, failure));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -118,12 +143,13 @@ public final class BalanceCommand implements Listener {
     }
 
     // Usually on the database thread, so the Paper API is not touched here except to get to the main thread.
-    private void deliver(UUID id, Request request, Optional<Wallet> wallet, Throwable failure) {
+    private void deliver(UUID id, Request request, Lookup lookup, Component reply, Throwable failure) {
         if (failure != null) {
-            plugin.getLogger().log(Level.WARNING, "/" + NAME + " could not read the wallet of " + id, failure);
+            plugin.getLogger().log(Level.WARNING, lookup.failureLog(), failure);
         }
+        Component message = failure != null ? lookup.failed() : reply;
         try {
-            plugin.getServer().getScheduler().runTask(plugin, () -> reply(id, request, wallet, failure));
+            plugin.getServer().getScheduler().runTask(plugin, () -> reply(id, request, message));
         } catch (RuntimeException e) {
             // The scheduler refuses a plugin that is being disabled. Nothing would report this otherwise.
             inFlight.remove(id, request);
@@ -132,7 +158,7 @@ public final class BalanceCommand implements Listener {
         }
     }
 
-    private void reply(UUID id, Request request, Optional<Wallet> wallet, Throwable failure) {
+    private void reply(UUID id, Request request, Component message) {
         // Gone or replaced: that session logged out, so this result is no longer wanted.
         if (!inFlight.remove(id, request) || !plugin.isEnabled()) {
             return;
@@ -141,12 +167,16 @@ public final class BalanceCommand implements Listener {
         if (player == null || !request.isFrom(player)) {
             return;
         }
-        player.sendMessage(failure != null ? LOOKUP_FAILED : wallet.map(BalanceCommand::balance).orElse(NO_WALLET));
+        player.sendMessage(message);
     }
 
     private static Component balance(Wallet wallet) {
         return MINI_MESSAGE.deserialize("<green>Your balance: <amount> coins",
                 Placeholder.unparsed("amount", wallet.balance().format()));
+    }
+
+    // A started read, what to tell the player if it fails, and what to log then.
+    private record Lookup(CompletableFuture<Component> reply, Component failed, String failureLog) {
     }
 
     // One lookup, compared by identity. The server makes a new Player object for each login, and the
