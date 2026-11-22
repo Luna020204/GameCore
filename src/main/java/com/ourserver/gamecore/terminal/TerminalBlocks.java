@@ -29,11 +29,35 @@ final class TerminalBlocks {
             TerminalStatus.LAST_SALE_AT);
 
     private final Map<String, NamespacedKey> keys = new HashMap<>();
+    private final NamespacedKey claimKey;
+
+    final NamespacedKey reservationKey;
 
     TerminalBlocks(Plugin plugin) {
+        reservationKey = new NamespacedKey(plugin, "reserved_sale");
         Objects.requireNonNull(plugin, "plugin");
         FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
         STATUS_FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
+        claimKey = new NamespacedKey(plugin, TerminalClaimBinding.FIELD);
+    }
+
+    boolean reserved(Inventory inventory) {
+        return inventory.getHolder(false) instanceof Barrel barrel && barrel.getPersistentDataContainer().has(reservationKey);
+    }
+
+    /** Which claim a terminal belongs to; empty for a terminal placed before bindings were stored. */
+    java.util.Optional<TerminalClaimBinding> readClaim(PersistentDataHolder holder) {
+        return TerminalClaimBinding.decode(holder.getPersistentDataContainer().get(claimKey, PersistentDataType.STRING));
+    }
+
+    /** Stores a terminal's claim binding on a fresh copy of the block entity. False if it is no longer a barrel. */
+    boolean writeClaim(Block block, TerminalClaimBinding binding) {
+        Objects.requireNonNull(binding, "binding");
+        if (!(block.getState() instanceof Barrel barrel)) {
+            return false;
+        }
+        barrel.getPersistentDataContainer().set(claimKey, PersistentDataType.STRING, binding.encode());
+        return barrel.update(true, false);
     }
 
     /** A terminal's paused flag and last sale; {@link TerminalStatus#NEW} when none is stored. */
@@ -51,6 +75,11 @@ final class TerminalBlocks {
         if (!(block.getState() instanceof Barrel barrel)) {
             return false;
         }
+        storeStatus(barrel, status);
+        return barrel.update(true, false);
+    }
+
+    void storeStatus(Barrel barrel, TerminalStatus status) {
         PersistentDataContainer pdc = barrel.getPersistentDataContainer();
         status.encode().forEach((field, value) -> {
             if (value == null) {
@@ -59,7 +88,6 @@ final class TerminalBlocks {
                 pdc.set(keys.get(field), PersistentDataType.STRING, value);
             }
         });
-        return barrel.update(true, false);
     }
 
     /** What a block holds: {@code NotTerminal} for anything but a marked barrel. */

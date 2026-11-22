@@ -89,7 +89,7 @@ public final class GameCore extends JavaPlugin {
         new CompressionModule(this, customItems).enable();
         SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
         // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
-        terminal = new TerminalModule(this, customItems, services.sales(), sellable);
+        terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index());
         terminal.enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
@@ -124,11 +124,17 @@ public final class GameCore extends JavaPlugin {
         getServer().getScheduler().cancelTasks(this);
         if (terminal != null) {
             terminal.disable();
-            terminal = null;
         }
         customItems = null;
         permissions = null;
-        closeServices();
+        try {
+            closeServices();
+        } finally {
+            if (terminal != null) {
+                terminal.finishShutdown();
+                terminal = null;
+            }
+        }
         getLogger().info("GameCore disabled");
     }
 

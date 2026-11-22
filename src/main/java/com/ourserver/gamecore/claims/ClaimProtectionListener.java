@@ -8,7 +8,12 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Animals;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -23,10 +28,17 @@ import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPlaceEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.InventoryHolder;
 
@@ -40,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Protects active claims (GC-103, GDD 2.2): without a role, a player cannot break or place blocks,
  * use buckets, open containers or use doors and switches in someone else's claim. Every player check
- * goes through the GC-003 permission service with {@link ClaimPolicies}; only an explicit allow lets
+ * (including protected entity actions) goes through the GC-003 permission service with {@link ClaimPolicies}; only an explicit allow lets
  * the action through.
  *
  * <p>Things no player does directly are stopped at the claim's edge:
@@ -108,6 +120,80 @@ public final class ClaimProtectionListener implements Listener {
                 event.setCancelled(true); // pressure plates and farmland
             }
         }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onEntityDamage(EntityDamageByEntityEvent event) {
+        if (!isProtectedEntity(event.getEntity())) {
+            return;
+        }
+        Entity attacker = event.getDamageSource().getCausingEntity();
+        Player player = attackingPlayer(attacker != null ? attacker : event.getDamager());
+        if (player != null && !allowed(player, event.getEntity().getLocation(), ClaimAction.BUILD)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onHangingBreak(HangingBreakByEntityEvent event) {
+        Player player = attackingPlayer(event.getRemover());
+        if (player != null && !allowed(player, event.getEntity().getLocation(), ClaimAction.BUILD)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onHangingPlace(HangingPlaceEvent event) {
+        Player player = event.getPlayer();
+        if (player != null && (!allowed(player, event.getEntity().getLocation(), ClaimAction.BUILD)
+                || !allowed(player, event.getBlock(), ClaimAction.BUILD))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onEntityPlace(EntityPlaceEvent event) {
+        Player player = event.getPlayer();
+        if (player != null && event.getEntity() instanceof ArmorStand
+                && !allowed(player, event.getEntity().getLocation(), ClaimAction.BUILD)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onEntityInteract(PlayerInteractEntityEvent event) {
+        protectInteraction(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onEntityInteractAt(PlayerInteractAtEntityEvent event) {
+        protectInteraction(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    void onArmorStandManipulate(PlayerArmorStandManipulateEvent event) {
+        protectInteraction(event);
+    }
+
+    private void protectInteraction(PlayerInteractEntityEvent event) {
+        Entity target = event.getRightClicked();
+        if (isProtectedEntity(target) && !allowed(event.getPlayer(), target.getLocation(), ClaimAction.BUILD)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private static boolean isProtectedEntity(Entity entity) {
+        return entity instanceof Hanging || entity instanceof ArmorStand || entity instanceof Animals;
+    }
+
+    private static Player attackingPlayer(Entity entity) {
+        if (entity instanceof Player player) {
+            return player;
+        }
+        if (entity instanceof Projectile projectile && projectile.getShooter() instanceof Player player) {
+            return player;
+        }
+        return null;
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -213,16 +299,24 @@ public final class ClaimProtectionListener implements Listener {
             Material.FLOWER_POT, Material.CHISELED_BOOKSHELF, Material.DECORATED_POT, Material.VAULT, Material.CRAFTER);
 
     private boolean allowed(Player player, Block block, ClaimAction action) {
-        Optional<ActiveClaim> claim = claimAt(block);
+        return allowed(player, block.getWorld().getUID(), block.getX(), block.getZ(), action);
+    }
+
+    private boolean allowed(Player player, Location location, ClaimAction action) {
+        return allowed(player, location.getWorld().getUID(), location.getBlockX(), location.getBlockZ(), action);
+    }
+
+    private boolean allowed(Player player, UUID worldId, int x, int z, ClaimAction action) {
+        long now = System.currentTimeMillis();
+        Optional<ActiveClaim> claim = index.at(worldId, x, z, now);
         if (claim.isEmpty()) {
             return true;
         }
         PermissionDecision decision = permissions.check(action,
-                new PermissionContext(player.getUniqueId(), new ClaimPolicies.Target(claim.get(), System.currentTimeMillis())));
+                new PermissionContext(player.getUniqueId(), new ClaimPolicies.Target(claim.get(), now)));
         if (ClaimPolicies.allowed(decision)) {
             return true;
         }
-        long now = System.currentTimeMillis();
         Long last = lastMessage.get(player.getUniqueId());
         if (decision instanceof PermissionDecision.Deny deny && (last == null || now - last >= MESSAGE_COOLDOWN_MILLIS)) {
             lastMessage.put(player.getUniqueId(), now);

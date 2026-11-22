@@ -108,6 +108,23 @@ class SellServiceTest {
     }
 
     @Test
+    void terminalReservationReplayedAfterRestartPaysOnceAndTracksSupplyOnce() throws Exception {
+        var id = TransactionId.of("terminal:" + UUID.randomUUID());
+        var stock = Map.of(MarketResource.IRON, 64L);
+        var reason = Reason.of("terminal.sell");
+        var paid = assertInstanceOf(SaleResult.Sold.class, await(sales.sell(id, SELLER, stock, reason)));
+
+        db = db.restart();
+        economy = EconomyServices.create(db.database, EconomySettings.parse(0L),
+                new MarketSettings(Map.of(MarketResource.IRON, IRON)), CLOCK, EconomyTestDatabase.LOGGER);
+        var replay = await(economy.sales().sell(TransactionId.of(id.value()), SELLER, stock, reason));
+
+        assertEquals(paid.entry(), assertInstanceOf(SaleResult.AlreadySold.class, replay).entry());
+        assertEquals(paid.total(), balance());
+        assertEquals(64L, await(economy.marketSupply().recentVolume(MarketResource.IRON)));
+    }
+
+    @Test
     void refusalsWriteNothing() throws Exception {
         assertRejected(SaleRejection.NOTHING_TO_SELL, sales.sell(TransactionId.of("a"), SELLER, Map.of(), REASON));
         assertRejected(SaleRejection.NOTHING_TO_SELL,

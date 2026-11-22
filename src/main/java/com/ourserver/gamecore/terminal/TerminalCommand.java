@@ -4,6 +4,10 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import com.ourserver.gamecore.claims.ActiveClaim;
+import com.ourserver.gamecore.claims.ClaimAction;
+import com.ourserver.gamecore.claims.ClaimIndex;
+import com.ourserver.gamecore.claims.ClaimRole;
 import com.ourserver.gamecore.economy.Money;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -20,6 +24,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 
@@ -30,9 +35,9 @@ import java.util.UUID;
  * <ul>
  *   <li>{@code /terminal info}: owner, recipient, whether it is selling and why not, last sale.
  *       Anyone may look.</li>
- *   <li>{@code /terminal recipient <player>}, {@code /terminal pause}, {@code /terminal resume}:
- *       only the Registered Owner, or an admin. Claim roles (GDD 4.4: only the Claim Owner changes
- *       the recipient) come with claims, GC-307.</li>
+ *   <li>{@code /terminal recipient <player>}, {@code /terminal owner <player>},
+ *       {@code /terminal pause}, {@code /terminal resume}:
+ *       use active Claim roles where applicable (GDD 4.4).</li>
  * </ul>
  */
 final class TerminalCommand {
@@ -49,18 +54,20 @@ final class TerminalCommand {
             MINI_MESSAGE.deserialize("<yellow>Look at an Auto-Sell Terminal within " + REACH + " blocks.");
     private static final Component DAMAGED =
             MINI_MESSAGE.deserialize("<red>This terminal's data is damaged, so it does not sell. Break it to get it back.");
-    private static final Component NOT_OWNER =
-            MINI_MESSAGE.deserialize("<red>Only this terminal's registered owner can change it.");
+    private static final Component ACCESS_DENIED =
+            MINI_MESSAGE.deserialize("<red>You do not have permission to make that terminal change.");
     private static final Component UNKNOWN_PLAYER =
             MINI_MESSAGE.deserialize("<red>No player with that name has played on this server.");
     private static final Component SAVE_FAILED = MINI_MESSAGE.deserialize("<red>Could not save the change. Try again.");
 
     private final Plugin plugin;
     private final TerminalBlocks blocks;
+    private final ClaimIndex claims;
 
-    TerminalCommand(Plugin plugin, TerminalBlocks blocks) {
+    TerminalCommand(Plugin plugin, TerminalBlocks blocks, ClaimIndex claims) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.claims = Objects.requireNonNull(claims, "claims");
     }
 
     void register(Commands registrar) {
@@ -77,7 +84,11 @@ final class TerminalCommand {
                 .then(Commands.literal("recipient")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .executes(context -> withTerminal(context, (p, b, d) ->
-                                        setRecipient(p, b, d, StringArgumentType.getString(context, "player"))))))
+                                        setPlayer(p, b, d, StringArgumentType.getString(context, "player"), Change.RECIPIENT)))))
+                .then(Commands.literal("owner")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .executes(context -> withTerminal(context, (p, b, d) ->
+                                        setPlayer(p, b, d, StringArgumentType.getString(context, "player"), Change.OWNER)))))
                 .build();
     }
 
@@ -107,7 +118,12 @@ final class TerminalCommand {
     private int info(Player player, Block block, TerminalBlockData data) {
         TerminalStatus status = block.getState(false) instanceof Barrel barrel ? blocks.readStatus(barrel) : TerminalStatus.NEW;
         boolean ownerOnline = plugin.getServer().getPlayer(data.registeredOwner()) != null;
-        String state = state(status.paused(), ownerOnline);
+        long now = System.currentTimeMillis();
+        boolean claimActive = block.getState(false) instanceof Barrel bound
+                && blocks.readClaim(bound).map(binding -> binding.allowsSelling(
+                        binding.claimId() == null ? java.util.Optional.empty() : claims.byId(binding.claimId()), now))
+                .orElse(true);
+        String state = state(status.paused(), ownerOnline, claimActive);
         player.sendMessage(MINI_MESSAGE.deserialize(
                 "<gold>Auto-Sell Terminal</gold>\n"
                         + "<gray>Owner: <white><owner></white>\n"
@@ -123,8 +139,8 @@ final class TerminalCommand {
     }
 
     private int setPaused(Player player, Block block, TerminalBlockData data, boolean paused) {
-        if (!mayChange(player, data)) {
-            player.sendMessage(NOT_OWNER);
+        if (!mayChange(player, block, data, Change.OPERATE)) {
+            player.sendMessage(ACCESS_DENIED);
             return 0;
         }
         TerminalStatus status = block.getState(false) instanceof Barrel barrel ? blocks.readStatus(barrel) : TerminalStatus.NEW;
@@ -138,9 +154,9 @@ final class TerminalCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private int setRecipient(Player player, Block block, TerminalBlockData data, String name) {
-        if (!mayChange(player, data)) {
-            player.sendMessage(NOT_OWNER);
+    private int setPlayer(Player player, Block block, TerminalBlockData data, String name, Change change) {
+        if (!mayChange(player, block, data, change)) {
+            player.sendMessage(ACCESS_DENIED);
             return 0;
         }
         OfflinePlayer target = plugin.getServer().getOfflinePlayerIfCached(name);
@@ -149,17 +165,39 @@ final class TerminalCommand {
             return 0;
         }
         // write() copies the whole block entity, so the paused flag and last sale stay as they are.
-        if (!blocks.write(block, data.withPayoutRecipient(target.getUniqueId()))) {
+        TerminalBlockData updated = change == Change.OWNER
+                ? data.withRegisteredOwner(target.getUniqueId())
+                : data.withPayoutRecipient(target.getUniqueId());
+        if (!blocks.write(block, updated)) {
             player.sendMessage(SAVE_FAILED);
             return 0;
         }
-        player.sendMessage(MINI_MESSAGE.deserialize("<green>Sales from this terminal now pay <name>.",
+        String message = change == Change.OWNER
+                ? "<green>This terminal now sells while <name> is online."
+                : "<green>Sales from this terminal now pay <name>.";
+        player.sendMessage(MINI_MESSAGE.deserialize(message,
                 Placeholder.unparsed("name", target.getName() == null ? name : target.getName())));
         return Command.SINGLE_SUCCESS;
     }
 
-    private boolean mayChange(Player player, TerminalBlockData data) {
-        return player.getUniqueId().equals(data.registeredOwner()) || player.hasPermission(ADMIN_PERMISSION);
+    private boolean mayChange(Player player, Block block, TerminalBlockData data, Change change) {
+        Optional<ActiveClaim> claim = claims.at(block.getWorld().getUID(), block.getX(), block.getZ(),
+                System.currentTimeMillis());
+        UUID actor = player.getUniqueId();
+        boolean registeredOwnerOrAdmin = actor.equals(data.registeredOwner()) || player.hasPermission(ADMIN_PERMISSION);
+        return mayChange(claim.map(active -> active.roleOf(actor)), registeredOwnerOrAdmin, change);
+    }
+
+    static boolean mayChange(Optional<ClaimRole> role, boolean registeredOwnerOrAdmin, Change change) {
+        return role.map(value -> switch (change) {
+                    case OPERATE -> value.allows(ClaimAction.BUILD);
+                    case RECIPIENT, OWNER -> value == ClaimRole.OWNER;
+                })
+                .orElse(change != Change.OWNER && registeredOwnerOrAdmin);
+    }
+
+    enum Change {
+        OPERATE, RECIPIENT, OWNER
     }
 
     private String name(UUID id) {
@@ -168,6 +206,13 @@ final class TerminalCommand {
     }
 
     /** MiniMessage text for the selling state. */
+    static String state(boolean paused, boolean ownerOnline, boolean claimActive) {
+        if (!claimActive) {
+            return "<red>Stopped (its claim expired)";
+        }
+        return state(paused, ownerOnline);
+    }
+
     static String state(boolean paused, boolean ownerOnline) {
         if (paused) {
             return "<yellow>Paused";
