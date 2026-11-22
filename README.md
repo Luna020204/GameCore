@@ -246,6 +246,15 @@ OP(`gamecore.admin`)용입니다(GDD 3.4 "관리자만 신규 화폐 발행/회�
 - **플레이어별:** 서버 판매 수입(`market.sell`, `terminal.sell`)과 Claim 지출(`claim.purchase`, `claim.renewal`), 그리고 수입이 지출의 몇 배인지 보여 줍니다. 합계가 큰 순으로 최대 10명입니다. 이름은 `players` 테이블의 마지막 이름입니다.
 - 실패한 거래는 원장에 남지 않으므로 이 리포트에 나오지 않습니다.
 
+## 서버 성능 기록 (`/gcperf`)
+
+플레이테스트 동안 틱 시간과 메인 스레드 멈춤을 기록합니다(GDD 9.5 TPS/메인스레드 정지, 10.1 5~10인 부하에서 중단 없음).
+
+- **멈춤 경고:** 한 틱이 `performance.stall-ms`(기본 1000, 100~60000) 이상 걸리면 바로 WARNING을 남깁니다. 예: `Main thread stall: tick 5123 took 1240 ms (threshold 1000 ms), 4 player(s) online`.
+- **분 단위 CSV:** 끝난 UTC 1분마다 `plugins/GameCore/perf/ticks-<UTC 날짜>.csv`에 한 줄을 덧붙입니다. 열은 `minute_utc,ticks,tps,avg_ms,max_ms,slow_ticks,stalls,max_players`이고, `slow_ticks`는 50ms를 넘은 틱입니다. 파일 쓰기는 메인 스레드 밖에서 합니다. 서버를 끌 때 진행 중이던 1분은 쓰지 않습니다.
+- **`/gcperf [분]`:** OP(`gamecore.admin`)용. 메모리에 있는 최근 기록(기본 10분, 최대 60분)을 최신순으로 보여 줍니다. 맨 위는 진행 중인 1분이라 TPS를 `-`로 표시합니다.
+- 오래된 설정 파일에 `performance` 절이 없어도 기본값 1000으로 시작합니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
@@ -261,6 +270,7 @@ OP(`gamecore.admin`)용입니다(GDD 3.4 "관리자만 신규 화폐 발행/회�
 | `guide` | 신규 플레이어 안내(`/guide`) |
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
+| `performance` | 틱 시간·멈춤 기록(`/gcperf`) |
 | `report` | 관리자용 경제 흐름 리포트(`/gcecon`) |
 | `industry` | 고급 산업 장치(첫 베타 제외) |
 

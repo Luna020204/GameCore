@@ -25,6 +25,9 @@ import com.ourserver.gamecore.identity.PlayerLoginListener;
 import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
 import com.ourserver.gamecore.identity.permission.PermissionRegistry;
 import com.ourserver.gamecore.identity.permission.PermissionService;
+import com.ourserver.gamecore.performance.PerformanceCommand;
+import com.ourserver.gamecore.performance.PerformanceSettings;
+import com.ourserver.gamecore.performance.TickMonitor;
 import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
@@ -130,6 +133,12 @@ public final class GameCore extends JavaPlugin {
         GuideCommand guide = new GuideCommand(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
         getServer().getPluginManager().registerEvents(guide, this);
+
+        TickMonitor ticks = new TickMonitor(this, getDataFolder().toPath(),
+                PerformanceSettings.parse(getConfig().get(PerformanceSettings.STALL_KEY)));
+        getServer().getPluginManager().registerEvents(ticks, this);
+        PerformanceCommand perf = new PerformanceCommand(ticks, this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> perf.register(event.registrar()));
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
