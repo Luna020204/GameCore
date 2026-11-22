@@ -24,6 +24,7 @@ import com.ourserver.gamecore.identity.PlayerLoginListener;
 import com.ourserver.gamecore.identity.permission.PermissionPolicyProvider;
 import com.ourserver.gamecore.identity.permission.PermissionRegistry;
 import com.ourserver.gamecore.identity.permission.PermissionService;
+import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
@@ -119,6 +120,9 @@ public final class GameCore extends JavaPlugin {
         ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);
         getServer().getPluginManager().registerEvents(expiryNotifier, this);
         expiryNotifier.start();
+
+        EconomyReportCommand economyReport = new EconomyReportCommand(services.database(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> economyReport.register(event.registrar()));
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
