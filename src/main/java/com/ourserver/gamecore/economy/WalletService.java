@@ -1,6 +1,7 @@
 package com.ourserver.gamecore.economy;
 
 import com.ourserver.gamecore.database.DatabaseManager;
+import com.ourserver.gamecore.database.SqlWork;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -112,6 +113,52 @@ public final class WalletService {
                     + ", beforeEntryId " + beforeEntryId));
         }
         return database.submit(connection -> ledger.history(connection, owner, beforeEntryId, limit));
+    }
+
+    /**
+     * Charges {@code from} (a SINK, money leaves the economy) and runs another module's database
+     * work in the same transaction, so a purchase and what it buys are written together or not at
+     * all (GC-104: a claim and its fee, GDD 2.4).
+     *
+     * <ul>
+     *   <li>{@code work} runs first, on the database thread. If it throws, nothing is charged and the
+     *       future fails with that exception (a module refusing its own request this way rolls back
+     *       cleanly).</li>
+     *   <li>Then the charge, under the same rules as {@link #sink}. If the wallet refuses it
+     *       (insufficient funds, no wallet, ...) everything {@code work} wrote is rolled back too, and
+     *       the result is {@link PaidWork.Refused}.</li>
+     *   <li>A transaction ID that was used before is refused with
+     *       {@link RejectReason#TRANSACTION_ID_CONFLICT}: the work it paid for cannot be repeated.</li>
+     * </ul>
+     */
+    public <T> CompletableFuture<PaidWork<T>> sinkWith(TransactionId id, UUID from, Money amount, Reason reason,
+                                                      SqlWork<T> work) {
+        if (id == null || from == null || amount == null || reason == null || work == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("sinkWith arguments must not be null"));
+        }
+        if (amount.isZero()) {
+            return CompletableFuture.completedFuture(new PaidWork.Refused<>(
+                    new WalletResult.Rejected(RejectReason.INVALID_AMOUNT, "Transactions move at least 1 minor unit")));
+        }
+        long now = clock.millis();
+        return database.inTransaction(connection -> {
+            if (ledger.findByTransactionId(connection, id).isPresent()) {
+                throw new TransactionRejected(RejectReason.TRANSACTION_ID_CONFLICT,
+                        "Transaction ID " + id + " was already used");
+            }
+            T value = work.run(connection);
+            WalletResult charged = apply(connection, new Request(id, LedgerEntryType.SINK, Optional.of(from),
+                    Optional.empty(), amount, reason, now));
+            if (!(charged instanceof WalletResult.Applied applied)) {
+                throw new IllegalStateException("New charge " + id + " was answered " + charged);
+            }
+            return (PaidWork<T>) new PaidWork.Paid<>(value, applied.entry());
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof TransactionRejected rejected
+                    ? CompletableFuture.completedFuture(new PaidWork.Refused<>(rejected.toResult()))
+                    : CompletableFuture.failedFuture(cause);
+        });
     }
 
     /**
