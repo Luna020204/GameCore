@@ -115,7 +115,9 @@ final class CompressionCraftListener implements Listener {
         CondensedCraft.Delivery delivery = target == Target.CURSOR
                 ? cursorDelivery(view, result)
                 : inventoryDelivery(player.getInventory(), result);
-        CondensedCraft.run(recipe, grid(inventory), delivery);
+        if (CondensedCraft.run(recipe, grid(inventory), delivery) == CondensedCraft.Outcome.CRAFTED) {
+            plugin.getServer().getPluginManager().callEvent(new CondensedCraftEvent(player, result));
+        }
         // The grid is either empty now or unchanged; offer whatever it holds again.
         inventory.setResult(matches(inventory) ? factory.create(recipe.result()) : null);
         player.updateInventory();

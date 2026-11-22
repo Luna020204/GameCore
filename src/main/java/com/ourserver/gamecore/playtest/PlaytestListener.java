@@ -4,6 +4,7 @@ import com.ourserver.gamecore.common.item.CustomItemDefinition;
 import com.ourserver.gamecore.common.item.CustomItemIdentification;
 import com.ourserver.gamecore.common.item.CustomItemIdentifier;
 import com.ourserver.gamecore.compression.CompressionItems;
+import com.ourserver.gamecore.compression.CondensedCraftEvent;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -44,11 +45,16 @@ public final class PlaytestListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        ItemStack result = event.getInventory().getResult();
-        if (is(result, CompressionItems.CONDENSED_BONE_MEAL)) {
-            reach(player.getUniqueId(), PlaytestMilestone.CONDENSED_BONE_MEAL);
-        } else if (is(result, TerminalItems.AUTO_SELL_TERMINAL)) {
+        if (is(event.getInventory().getResult(), TerminalItems.AUTO_SELL_TERMINAL)) {
             reach(player.getUniqueId(), PlaytestMilestone.TERMINAL_CRAFTED);
+        }
+    }
+
+    // Condensing cancels the vanilla craft event and crafts a tick later, so it is seen only here.
+    @EventHandler(priority = EventPriority.MONITOR)
+    void onCondensed(CondensedCraftEvent event) {
+        if (is(event.getResult(), CompressionItems.CONDENSED_BONE_MEAL)) {
+            reach(event.getPlayer().getUniqueId(), PlaytestMilestone.CONDENSED_BONE_MEAL);
         }
     }
 
