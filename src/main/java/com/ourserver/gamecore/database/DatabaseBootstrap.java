@@ -49,6 +49,16 @@ public final class DatabaseBootstrap {
         DatabaseManager database = new DatabaseManager(settings.file(), logger);
         try {
             awaitBefore(deadline, database.open(), "opening the database", settings.startupTimeout());
+            int recorded = awaitBefore(deadline, database.submitInternal(DatabaseBootstrap::recordedVersion),
+                    "reading the schema version", settings.startupTimeout());
+            if (recorded > 0 && recorded < migrations.size()) {
+                // GDD 10.2: never change an existing schema without a copy to go back to.
+                DatabaseBackups.BackupResult copy = awaitBefore(deadline, database.submitInternal(connection ->
+                                DatabaseBackups.copyBeforeMigrating(connection, settings.file(), recorded, clock)),
+                        "backing up before migrating", settings.startupTimeout());
+                logger.info("Backed up the database before migrating from version " + recorded + ": "
+                        + copy.file().getFileName());
+            }
             MigrationResult result = awaitBefore(deadline,
                     new MigrationRunner(migrations, clock, logger).migrate(database),
                     "running migrations", settings.startupTimeout());
@@ -61,6 +71,22 @@ public final class DatabaseBootstrap {
             DatabaseStartupException failure = new DatabaseStartupException("Database startup failed", e);
             closeAfterFailedStart(database, settings, logger, failure);
             throw failure;
+        }
+    }
+
+    // The highest applied version, or 0 for a new database. MigrationRunner checks the table properly.
+    static int recordedVersion(java.sql.Connection connection) throws java.sql.SQLException {
+        try (java.sql.PreparedStatement exists = connection.prepareStatement(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'");
+             java.sql.ResultSet rows = exists.executeQuery()) {
+            if (!rows.next() || rows.getInt(1) == 0) {
+                return 0;
+            }
+        }
+        try (java.sql.PreparedStatement max = connection.prepareStatement(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_version");
+             java.sql.ResultSet rows = max.executeQuery()) {
+            return rows.next() ? rows.getInt(1) : 0;
         }
     }
 

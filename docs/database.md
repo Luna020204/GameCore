@@ -92,7 +92,7 @@ DB 스레드 안에서 `submit()`, `inTransaction()`, `close()`를 다시 부르
 |---|---|
 | `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` | 트랜잭션은 `DatabaseManager`가 제어 |
 | `ATTACH`, `DETACH` | 공유 연결이 보는 DB 목록이 바뀜 |
-| `VACUUM` (`VACUUM INTO` 포함) | `VACUUM INTO`는 임의 경로에 파일을 씀. 필요해지면 **별도의 관리자용 DB 유지보수 API**로 구현합니다 |
+| `VACUUM` (`VACUUM INTO` 포함) | `VACUUM INTO`는 임의 경로에 파일을 씀. 백업은 이 패키지의 `DatabaseBackups`만 `submitInternal`로 실행하고, 대상은 항상 `backups/` 폴더 안의 정해진 이름입니다(아래 백업 절) |
 | `load_extension(...)` 호출 | 네이티브 코드 로딩. 따옴표로 감싼 이름도 거부하며, 문자열·주석 안의 글자는 해당하지 않음 |
 | 허용 목록 밖의 `PRAGMA` | 연결 설정이 바뀌어 다음 작업에 영향 (아래 표) |
 | 빈 문장, 닫히지 않은 따옴표·`[`·`/*` | 해석 불가 |
@@ -169,12 +169,31 @@ database.inTransaction(connection -> {
 - **실패 보고가 "반영되지 않음"을 뜻하지는 않습니다.** 시간 초과, 종료 중 강제 닫기, `CommitOutcomeUnknownException`에서는 작업이 실제로 커밋됐을 수 있습니다. 그래서 Wallet/Ledger처럼 두 번 반영되면 안 되는 작업은 DB 계층과 별도로 **거래 ID의 UNIQUE 제약과 멱등성**이 필요합니다(재시작 후 같은 거래 ID를 조회해 이미 반영됐는지 확인). [GC-201](#후속-story에서-정할-도메인-규칙)에서 설계합니다.
 - 시작 실패(설정 오류, 열기·마이그레이션 실패, 시작 시간 초과)이면 DB를 정리하고 GameCore를 비활성화합니다. 원인은 SEVERE 로그에 남습니다.
 
+## 백업과 복구 (GDD 10.1, 10.3)
+
+`DatabaseBackups`가 DB 파일 옆 `backups/` 폴더(기본 `plugins/GameCore/backups/`)에 복사본을 만듭니다.
+
+| 종류 | 파일 이름 | 언제 | 정리 |
+|---|---|---|---|
+| 정기 | `gamecore-<UTC yyyyMMdd-HHmmss>.db` | `database.backup.interval-minutes`(기본 60분)마다, 그리고 `/gcbackup` | 최신 `database.backup.keep`개(기본 24)만 남기고 오래된 것 삭제 |
+| 마이그레이션 전 | `premigration-v<기존 버전>-<UTC 시각>.db` | 시작할 때 **기존 DB에 적용할 마이그레이션이 있으면** 마이그레이션 직전 | 자동 삭제 안 함 |
+
+- **만드는 방법:** DB 스레드에서 `VACUUM INTO`로 복사합니다. 서버가 쓰는 중에도 한 시점의 일관된 사본이 되고, WAL에만 있던 커밋도 들어갑니다. 사본은 `-wal` 없이 파일 하나입니다.
+- **검사:** 사본을 읽기 전용 연결로 따로 열어 `PRAGMA quick_check`가 `ok`인지, `schema_version`의 버전을 확인합니다. 실패하면 사본을 지우고 실패로 보고합니다(SEVERE 로그).
+- **마이그레이션 전 사본**은 시작 시간 제한(`startup-timeout-seconds`) 안에서 만듭니다. 실패하면 마이그레이션하지 않고 GameCore가 비활성화됩니다. 새 DB와 이미 최신인 DB는 복사하지 않습니다.
+- `/gcbackup`(OP): 지금 정기 사본을 하나 만들고 경로, 스키마 버전, 크기를 알려 줍니다. 한 번에 하나만 실행하며, 이미 실행 중이면 정기 백업은 건너뜁니다.
+- 같은 초에 두 번 만들면 `-1`, `-2`를 붙여 덮어쓰지 않습니다.
+- `interval-minutes: 0`이면 정기 백업이 꺼지고 시작 로그에 경고가 남습니다. 마이그레이션 전 사본과 `/gcbackup`은 그대로 동작합니다.
+- 테스트: `DatabaseBackupsTest`(데이터가 들어간 사본, 보관 개수, 같은 초, 마이그레이션 전 사본과 정리 제외, 새 DB·최신 DB는 복사 안 함, 손상 파일 거부, 설정 범위)
+
+**복구 절차(SOP)**는 [README](../README.md#복구)를 따릅니다. 핵심: 서버 정지 → 현재 `gamecore.db`, `-wal`, `-shm`을 다른 폴더로 옮김 → 사본을 `gamecore.db` 이름으로 넣음(`-wal`·`-shm` 없이) → 시작 후 버전 로그 확인.
+
 ## WAL 백업·복구 주의사항
 
 - DB는 WAL 모드입니다. 서버가 켜져 있는 동안 `gamecore.db-wal`, `gamecore.db-shm`이 함께 있고, 정상 종료 후에는 없어질 수 있습니다.
 - **`-wal`, `-shm` 파일을 직접 지우지 않습니다.** 비정상 종료 뒤에는 커밋된 데이터가 `-wal`에만 있을 수 있습니다.
-- 백업과 복구는 **서버를 정상 종료한 상태에서** 세 파일을 함께 다룹니다. 다른 시점의 `-wal`을 섞지 않습니다. 절차는 [README](../README.md#백업)를 따릅니다.
-- 서버가 켜진 상태의 온라인 백업은 지원하지 않습니다(`VACUUM INTO` 금지와 같은 이유). 필요해지면 관리자용 유지보수 API로 설계합니다.
+- 서버가 켜진 상태에서 **DB 파일을 직접 복사하지 않습니다.** 켜져 있을 때는 `/gcbackup` 또는 정기 사본을 씁니다.
+- 직접 복사할 때는 **서버를 정상 종료한 상태에서** 세 파일을 함께 다룹니다. 다른 시점의 `-wal`을 섞지 않습니다.
 
 ## 후속 Story에서 정할 도메인 규칙
 
