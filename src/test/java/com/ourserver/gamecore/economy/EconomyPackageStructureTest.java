@@ -33,7 +33,10 @@ class EconomyPackageStructureTest {
             LedgerAudit.class, AuditReport.class, AuditReport.Result.class, AuditReport.WalletMismatch.class,
             AuditReport.BalanceAfterMismatch.class, AuditReport.Supply.class, AuditReport.InitialGrants.class,
             MarketResource.class, MarketSale.class, MarketSupply.class,
-            PriceCurve.class, PricingEngine.class, MarketSettings.class);
+            PriceCurve.class, PricingEngine.class, MarketSettings.class, SellService.class, SaleQuote.class,
+            SaleResult.class, SaleResult.Sold.class, SaleResult.AlreadySold.class, SaleResult.Rejected.class,
+            SaleRejection.class, MarketBoard.class, MarketPrice.class, MarketPrice.Trend.class,
+            PaidWork.class, PaidWork.Paid.class, PaidWork.Refused.class);
 
     @Test
     void economyUsesNoServerApiAndNoFloatingPoint() throws IOException {

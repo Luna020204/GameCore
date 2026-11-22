@@ -1,0 +1,423 @@
+package com.ourserver.gamecore.claims;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+
+/**
+ * {@code /claim} (GC-101; the GDD's claim UI is not decided yet, GDD 10.3).
+ *
+ * <ul>
+ *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand. The
+ *       selection is kept until you log out.</li>
+ *   <li>{@code /claim info}: the claim you are standing in.</li>
+ *   <li>{@code /claim list}: your claims.</li>
+ *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
+ *       gives or takes a role in the claim they stand in (GC-103).</li>
+ *   <li>{@code /claim starter}: your free 7-day claim of up to 1,024 blocks on your selection,
+ *       once per account (GC-105); {@code confirm} uses it.</li>
+ *   <li>{@code /claim buy <3|7|30>}: rent your selection; shows the price, then
+ *       {@code /claim buy <days> confirm} pays and creates it (GC-104).</li>
+ *   <li>{@code /claim renew <3|7|30>}: extend the claim you stand in from its current expiry; also
+ *       shows the price first, then {@code confirm}.</li>
+ *   <li>{@code /claim admin create <owner> <days>}: admins only, creates a claim on your selection
+ *       for testing. Players get claims through the starter voucher and payment (GC-104, GC-105).</li>
+ * </ul>
+ */
+public final class ClaimCommand implements Listener {
+
+    public static final String PERMISSION = "gamecore.claim";
+    static final String ADMIN_PERMISSION = "gamecore.admin";
+    public static final String NAME = "claim";
+    public static final String DESCRIPTION = "Selects areas and shows land claims";
+
+    private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
+    private static final Component PLAYERS_ONLY = MINI_MESSAGE.deserialize("<red>Only players can use this command.");
+    private static final Component FAILED = MINI_MESSAGE.deserialize("<red>Could not read claims. Please try again in a moment.");
+    private static final Component NEED_SELECTION =
+            MINI_MESSAGE.deserialize("<yellow>Mark two corners in the same world first: /claim pos1 and /claim pos2.");
+
+    private final ClaimService claims;
+    private final Plugin plugin;
+    private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
+
+    public ClaimCommand(ClaimService claims, Plugin plugin) {
+        this.claims = Objects.requireNonNull(claims, "claims");
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+    }
+
+    public void register(Commands registrar) {
+        registrar.register(build(), DESCRIPTION);
+    }
+
+    LiteralCommandNode<CommandSourceStack> build() {
+        return Commands.literal(NAME)
+                .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
+                .executes(context -> withPlayer(context, this::info))
+                .then(Commands.literal("pos1").executes(context -> withPlayer(context, player -> mark(player, true))))
+                .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
+                .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
+                .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("starter")
+                        .executes(context -> withPlayer(context, player -> starter(player, false)))
+                        .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> starter(player, true)))))
+                .then(Commands.literal("buy")
+                        .then(Commands.argument("days", IntegerArgumentType.integer(1, 30))
+                                .suggests((context, builder) -> {
+                                    ClaimPricing.DURATIONS.forEach(days -> builder.suggest(days));
+                                    return builder.buildFuture();
+                                })
+                                .executes(context -> withPlayer(context, player -> buy(player,
+                                        IntegerArgumentType.getInteger(context, "days"), false)))
+                                .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> buy(player,
+                                        IntegerArgumentType.getInteger(context, "days"), true))))))
+                .then(Commands.literal("renew")
+                        .then(Commands.argument("days", IntegerArgumentType.integer(1, 30))
+                                .suggests((context, builder) -> {
+                                    ClaimPricing.DURATIONS.forEach(days -> builder.suggest(days));
+                                    return builder.buildFuture();
+                                })
+                                .executes(context -> withPlayer(context, player -> renew(player,
+                                        IntegerArgumentType.getInteger(context, "days"), false)))
+                                .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> renew(player,
+                                        IntegerArgumentType.getInteger(context, "days"), true))))))
+                .then(Commands.literal("trust")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .then(Commands.argument("role", StringArgumentType.word())
+                                        .suggests((context, builder) -> builder.suggest("manager").suggest("member").buildFuture())
+                                        .executes(context -> withPlayer(context, player -> trust(player,
+                                                StringArgumentType.getString(context, "player"),
+                                                StringArgumentType.getString(context, "role")))))))
+                .then(Commands.literal("untrust")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .executes(context -> withPlayer(context, player -> untrust(player,
+                                        StringArgumentType.getString(context, "player"))))))
+                .then(Commands.literal("admin")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.literal("create")
+                                .then(Commands.argument("owner", StringArgumentType.word())
+                                        .then(Commands.argument("days", IntegerArgumentType.integer(1, (int) ClaimService.MAX_DURATION.toDays()))
+                                                .executes(context -> withPlayer(context, player -> adminCreate(player,
+                                                        StringArgumentType.getString(context, "owner"),
+                                                        IntegerArgumentType.getInteger(context, "days"))))))))
+                .build();
+    }
+
+    private int withPlayer(CommandContext<CommandSourceStack> context, Consumer<Player> action) {
+        CommandSender sender = context.getSource().getSender();
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(PLAYERS_ONLY);
+            return 0;
+        }
+        action.accept(player);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private void mark(Player player, boolean first) {
+        Location here = player.getLocation();
+        Corner corner = new Corner(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
+        Selection selection = selections.merge(player.getUniqueId(),
+                first ? new Selection(corner, null) : new Selection(null, corner),
+                (old, update) -> first ? new Selection(corner, old.second()) : new Selection(old.first(), corner));
+        String text = "<green>Corner " + (first ? 1 : 2) + " set at <x>, <z>.";
+        ClaimArea area = selection.area();
+        if (area != null) {
+            text += " <gray>Selection: <w> × <l> = <a> blocks.";
+        }
+        player.sendMessage(MINI_MESSAGE.deserialize(text, TagResolver.resolver(
+                Placeholder.unparsed("x", Integer.toString(corner.x())),
+                Placeholder.unparsed("z", Integer.toString(corner.z())),
+                Placeholder.unparsed("w", area == null ? "" : Long.toString(area.width())),
+                Placeholder.unparsed("l", area == null ? "" : Long.toString(area.length())),
+                Placeholder.unparsed("a", area == null ? "" : Long.toString(area.area())))));
+    }
+
+    private void info(Player player) {
+        Location here = player.getLocation();
+        UUID id = player.getUniqueId();
+        reply(claims.claimAt(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ()), id, found -> found
+                .map(claim -> describe("<gold>This land is claimed.", claim)
+                        .append(members(claims.index().byId(claim.claimId()).orElse(null), id)))
+                .orElse(MINI_MESSAGE.deserialize("<gray>This land is not claimed.")));
+    }
+
+    private Component members(ActiveClaim active, UUID viewer) {
+        if (active == null) {
+            return Component.empty();
+        }
+        StringBuilder text = new StringBuilder("\n<gray>Your role: <white>" + active.roleOf(viewer).code() + "</white>");
+        if (!active.members().isEmpty()) {
+            text.append("\n<gray>Members: <white>");
+            List<String> names = new java.util.ArrayList<>();
+            active.members().forEach((member, role) -> names.add(name(member) + " (" + role.code() + ")"));
+            text.append(String.join(", ", names)).append("</white>");
+        }
+        return MINI_MESSAGE.deserialize(text.toString());
+    }
+
+    private void list(Player player) {
+        long now = System.currentTimeMillis();
+        reply(claims.claimsOf(player.getUniqueId()), player.getUniqueId(), owned -> {
+            List<Claim> active = owned.stream().filter(claim -> claim.isActiveAt(now)).toList();
+            if (active.isEmpty()) {
+                return MINI_MESSAGE.deserialize("<gray>You have no active claims.");
+            }
+            StringBuilder text = new StringBuilder("<gold>Your active claims (" + active.size() + "):");
+            for (Claim claim : active) {
+                ClaimArea area = claim.area();
+                text.append("\n<gray>- ").append(area.minX()).append(",").append(area.minZ()).append(" to ")
+                        .append(area.maxX()).append(",").append(area.maxZ()).append(" (").append(area.area())
+                        .append(" blocks), until ").append(TIME.format(Instant.ofEpochMilli(claim.expiresAt())));
+            }
+            return MINI_MESSAGE.deserialize(text.toString());
+        });
+    }
+
+    private void starter(Player player, boolean confirm) {
+        Selection selection = selections.get(player.getUniqueId());
+        ClaimArea area = selection == null ? null : selection.area();
+        if (area == null) {
+            player.sendMessage(NEED_SELECTION);
+            return;
+        }
+        if (!confirm) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Use your free starter claim on <a> blocks for 7 days?"
+                            + "\n<gray>Up to " + ClaimService.STARTER_MAX_AREA + " blocks, once per account."
+                            + " Type <white>/claim starter confirm</white> to use it.",
+                    Placeholder.unparsed("a", Long.toString(area.area()))));
+            return;
+        }
+        reply(claims.useStarter(player.getUniqueId(), area), player.getUniqueId(), result -> switch (result) {
+            case ClaimService.CreateResult.Created created -> describe("<green>Your starter claim is ready.", created.claim());
+            case ClaimService.CreateResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not done: <reason>",
+                    Placeholder.unparsed("reason", explain(rejected.reason())));
+        });
+    }
+
+    private void buy(Player player, int days, boolean confirm) {
+        if (!ClaimPricing.DURATIONS.contains(days)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>A claim is rented for 3, 7 or 30 days."));
+            return;
+        }
+        Selection selection = selections.get(player.getUniqueId());
+        ClaimArea area = selection == null ? null : selection.area();
+        if (area == null) {
+            player.sendMessage(NEED_SELECTION);
+            return;
+        }
+        String price = ClaimPricing.price(area.area(), days).format();
+        if (!confirm) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Rent <a> blocks for <d> days: <white><p> coins</white>."
+                            + "\n<gray>Type <white>/claim buy <d> confirm</white> to pay.",
+                    TagResolver.resolver(Placeholder.unparsed("a", Long.toString(area.area())),
+                            Placeholder.unparsed("d", Integer.toString(days)), Placeholder.unparsed("p", price))));
+            return;
+        }
+        reply(claims.buy(player.getUniqueId(), area, days), player.getUniqueId(), this::purchaseMessage);
+    }
+
+    private void renew(Player player, int days, boolean confirm) {
+        if (!ClaimPricing.DURATIONS.contains(days)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>A claim is renewed for 3, 7 or 30 days."));
+            return;
+        }
+        Location here = player.getLocation();
+        ActiveClaim active = claims.index().at(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(),
+                System.currentTimeMillis()).orElse(null);
+        if (active == null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Stand in your claim to renew it."));
+            return;
+        }
+        String price = ClaimPricing.price(active.claim().area().area(), days).format();
+        if (!confirm) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Renew this claim for <d> more days: <white><p> coins</white>."
+                            + "\n<gray>It will run until <e>. Type <white>/claim renew <d> confirm</white> to pay.",
+                    TagResolver.resolver(Placeholder.unparsed("d", Integer.toString(days)), Placeholder.unparsed("p", price),
+                            Placeholder.unparsed("e", TIME.format(Instant.ofEpochMilli(active.claim().expiresAt())
+                                    .plus(Duration.ofDays(days)))))));
+            return;
+        }
+        reply(claims.renew(player.getUniqueId(), active.claim().claimId(), days), player.getUniqueId(), this::purchaseMessage);
+    }
+
+    private Component purchaseMessage(ClaimService.PurchaseResult result) {
+        return switch (result) {
+            case ClaimService.PurchaseResult.Paid paid -> describe("<green>Paid " + paid.price().format() + " coins.", paid.claim());
+            case ClaimService.PurchaseResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not done: <reason>",
+                    Placeholder.unparsed("reason", explain(rejected.reason())));
+            case ClaimService.PurchaseResult.NotPaid notPaid -> MINI_MESSAGE.deserialize(
+                    "<red>Not done: you need <p> coins. Check /balance.", Placeholder.unparsed("p", notPaid.price().format()));
+        };
+    }
+
+    private void trust(Player owner, String name, String roleCode) {
+        ClaimRole role = ClaimRole.grantable(roleCode).orElse(null);
+        if (role == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<red>The role is manager or member."));
+            return;
+        }
+        changeMember(owner, name, (claim, target) -> claims.setMember(owner.getUniqueId(), claim, target, role),
+                "<green><name> is now a " + role.code() + " of this claim.");
+    }
+
+    private void untrust(Player owner, String name) {
+        changeMember(owner, name, (claim, target) -> claims.removeMember(owner.getUniqueId(), claim, target),
+                "<green><name> no longer has a role in this claim.");
+    }
+
+    private void changeMember(Player owner, String name,
+                              java.util.function.BiFunction<UUID, UUID, CompletableFuture<ClaimService.MemberChange>> change,
+                              String done) {
+        Location here = owner.getLocation();
+        ActiveClaim active = claims.index().at(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(),
+                System.currentTimeMillis()).orElse(null);
+        if (active == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<yellow>Stand in your claim to change who may use it."));
+            return;
+        }
+        OfflinePlayer target = plugin.getServer().getOfflinePlayerIfCached(name);
+        if (target == null) {
+            owner.sendMessage(MINI_MESSAGE.deserialize("<red>No player with that name has played on this server."));
+            return;
+        }
+        String shown = target.getName() == null ? name : target.getName();
+        reply(change.apply(active.claim().claimId(), target.getUniqueId()), owner.getUniqueId(), result -> switch (result) {
+            case CHANGED -> MINI_MESSAGE.deserialize(done, Placeholder.unparsed("name", shown));
+            case NOT_OWNER -> MINI_MESSAGE.deserialize("<red>Only the claim's owner can change roles.");
+            case OWNER_ITSELF -> MINI_MESSAGE.deserialize("<yellow>The owner already has every right.");
+            case UNKNOWN_PLAYER -> MINI_MESSAGE.deserialize("<red>That player has no account here.");
+            case NOT_A_MEMBER -> MINI_MESSAGE.deserialize("<yellow><name> had no role in this claim.",
+                    Placeholder.unparsed("name", shown));
+            case NO_CLAIM -> MINI_MESSAGE.deserialize("<yellow>This claim is no longer active.");
+        });
+    }
+
+    private void adminCreate(Player admin, String ownerName, int days) {
+        Selection selection = selections.get(admin.getUniqueId());
+        ClaimArea area = selection == null ? null : selection.area();
+        if (area == null) {
+            admin.sendMessage(NEED_SELECTION);
+            return;
+        }
+        OfflinePlayer owner = plugin.getServer().getOfflinePlayerIfCached(ownerName);
+        if (owner == null) {
+            admin.sendMessage(MINI_MESSAGE.deserialize("<red>No player with that name has played on this server."));
+            return;
+        }
+        reply(claims.create(owner.getUniqueId(), area, Duration.ofDays(days)), admin.getUniqueId(), result -> switch (result) {
+            case ClaimService.CreateResult.Created created -> describe("<green>Claim created.", created.claim());
+            case ClaimService.CreateResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not created: <reason>",
+                    Placeholder.unparsed("reason", explain(rejected.reason())));
+        });
+    }
+
+    private Component describe(String heading, Claim claim) {
+        ClaimArea area = claim.area();
+        return MINI_MESSAGE.deserialize(heading
+                        + "\n<gray>Owner: <white><owner></white>"
+                        + "\n<gray>Area: <white><x1>,<z1> to <x2>,<z2></white> (<size> blocks)"
+                        + "\n<gray>Expires: <white><expires></white>",
+                TagResolver.resolver(
+                        Placeholder.unparsed("owner", name(claim.owner())),
+                        Placeholder.unparsed("x1", Integer.toString(area.minX())),
+                        Placeholder.unparsed("z1", Integer.toString(area.minZ())),
+                        Placeholder.unparsed("x2", Integer.toString(area.maxX())),
+                        Placeholder.unparsed("z2", Integer.toString(area.maxZ())),
+                        Placeholder.unparsed("size", Long.toString(area.area())),
+                        Placeholder.unparsed("expires", TIME.format(Instant.ofEpochMilli(claim.expiresAt())))));
+    }
+
+    static String explain(ClaimService.Rejection reason) {
+        return switch (reason) {
+            case OVERLAP -> "it overlaps an active claim.";
+            case UNKNOWN_PLAYER -> "that player has no account here.";
+            case INVALID_DURATION -> "a claim lasts 1 to " + ClaimService.MAX_DURATION.toDays() + " days.";
+            case TOO_MANY_CLAIMS -> "that player already has " + ClaimService.MAX_ACTIVE_CLAIMS + " active claims.";
+            case TOO_MUCH_AREA -> "that player's claims would cover more than " + ClaimService.MAX_TOTAL_AREA + " blocks.";
+            case NOT_ACTIVE -> "this claim is not active.";
+            case NOT_OWNER -> "only the claim's owner can do that.";
+            case STARTER_USED -> "your free starter claim was used already.";
+            case STARTER_TOO_LARGE -> "a starter claim covers at most " + ClaimService.STARTER_MAX_AREA + " blocks.";
+            case LOCKED_OUT -> "a claim here expired less than " + ClaimService.LOCKOUT.toMinutes()
+                    + " minutes ago; nobody can claim this ground yet.";
+        };
+    }
+
+    private String name(UUID id) {
+        String name = plugin.getServer().getOfflinePlayer(id).getName();
+        return name == null ? id.toString() : name;
+    }
+
+    // Brings a database result back to the main thread and to the player who asked, if still online.
+    private <T> void reply(CompletableFuture<T> future, UUID playerId, java.util.function.Function<T, Component> render) {
+        future.whenComplete((value, failure) -> {
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    Player player = plugin.getServer().getPlayer(playerId);
+                    if (player == null) {
+                        return;
+                    }
+                    if (failure != null) {
+                        plugin.getLogger().log(Level.WARNING, "/claim failed for " + playerId, failure);
+                        player.sendMessage(FAILED);
+                    } else {
+                        player.sendMessage(render.apply(value));
+                    }
+                });
+            } catch (RuntimeException ignored) {
+                // The plugin is being disabled; nobody is waiting for the answer.
+            }
+        });
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        selections.remove(event.getPlayer().getUniqueId());
+    }
+
+    /** One corner of a selection. */
+    record Corner(UUID world, int x, int z) {
+    }
+
+    /** The two corners a player has marked; either may be missing. */
+    record Selection(Corner first, Corner second) {
+
+        /** The selected rectangle, or null until both corners are set in the same world. */
+        ClaimArea area() {
+            if (first == null || second == null || !first.world().equals(second.world())) {
+                return null;
+            }
+            return ClaimArea.between(first.world(), first.x(), first.z(), second.x(), second.z());
+        }
+    }
+}

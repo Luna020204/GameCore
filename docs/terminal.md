@@ -1,6 +1,6 @@
-# 터미널 (GC-303, GC-304)
+# 터미널 (GC-303~GC-306)
 
-Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작, 즉 **Terminal Frame**(GC-303)과 **Auto-Sell Terminal** 아이템(GC-304)까지 있습니다. 터미널 설치와 27칸 재고·호퍼(GC-305), 판매 주기(GC-306)는 아직 없어서, Auto-Sell Terminal은 지금 설치할 수 없습니다.
+Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입니다. 지금은 2단계 제작(**Terminal Frame** GC-303, **Auto-Sell Terminal** GC-304)과 터미널 설치·27칸 재고·호퍼 입고(GC-305)까지 있습니다. **60초 판매 주기(GC-306)** 로 Registered Owner가 접속해 있는 동안 재고를 팝니다. Claim 권한·약탈(GC-307)과 크래시 복구(GC-308)는 아직 없습니다.
 
 ## 구성 요소
 
@@ -13,7 +13,14 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 | `AutoSellTerminalCraftListener` | 격자가 정상 Terminal Frame 1개와 정상 Condensed Bone Meal 1개일 때만 제작을 허용 |
 | `TerminalItemGuard` | 터미널 아이템을 바닐라 방식으로 쓰지 못하게 막음 |
 | `common.item.GameCoreRecipes` | GameCore 레시피인지 판정. 아이템 가드가 GameCore 레시피를 통과시킬 때 사용 |
-| `TerminalModule` | 리스너 등록, 레시피 추가(`onEnable`)와 제거(`onDisable`) |
+| `TerminalBlockData` | 설치된 터미널이 통 PDC에 저장하는 값과 그 읽기·쓰기 규칙(순수 데이터) |
+| `TerminalBlocks` | 통 블록에서 `TerminalBlockData`를 읽고 씀 |
+| `TerminalBlockListener` | 터미널 설치와 철거 |
+| `TerminalProtectionListener` | 폭발·불·엔티티·호퍼 꺼내기로부터 설치된 터미널을 지킴 |
+| `TerminalSellCycle` | 60초마다 로드된 터미널의 재고를 `SellService`로 판매 |
+| `TerminalStatus` | 터미널의 일시 중지 여부와 마지막 판매(통 PDC, 순수 데이터) |
+| `TerminalCommand` | `/terminal info`, `recipient`, `pause`, `resume` |
+| `TerminalModule` | 리스너 등록, 레시피 추가와 판매 주기 시작(`onEnable`), 레시피 제거와 판매 주기 중지(`onDisable`) |
 
 ## Terminal Frame
 
@@ -42,10 +49,10 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 ## Auto-Sell Terminal
 
 - **ID:** `auto_sell_terminal`, 버전 1
-- **기본 재료:** `BARREL`. 통은 27칸 인벤토리가 있고 호퍼와 연결되므로, 설치 기능(GC-305)에서 그대로 쓰기 위해 골랐습니다.
+- **기본 재료:** `BARREL`. 통은 27칸 인벤토리가 있고 호퍼와 연결되므로, 설치한 통을 그대로 터미널로 씁니다.
 - **이름:** Auto-Sell Terminal (금색, 반짝임 효과)
 - **Lore:** 자원 자동 판매 장치
-- **지금 상태:** 아이템만 있습니다. 설치하면 PDC가 없는 일반 통이 되어 버리므로 GC-305 전까지는 설치를 막습니다.
+- **설치:** `Valid`인 Auto-Sell Terminal만 설치할 수 있습니다([설치된 터미널](#설치된-터미널-gc-305)).
 
 ### 레시피
 
@@ -66,7 +73,7 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 
 | 행동 | 처리 |
 |---|---|
-| 블록으로 설치 | 취소. 설치된 블록에는 PDC가 남지 않아 쇠창살·통이 되기 때문. Auto-Sell Terminal 설치는 GC-305에서 추가 |
+| 블록으로 설치 | 취소. 설치된 블록에는 아이템 PDC가 남지 않아 쇠창살·통이 되기 때문. **`Valid`인 Auto-Sell Terminal만 예외**(`TerminalItems.isPlaceable`)이고, 손상된 Auto-Sell Terminal은 설치 불가 |
 | 바닐라 제작(작업대, 2×2) | 격자에 있으면 결과 없음, 가져가기 취소. **GameCore 레시피는 통과** |
 | Crafter 제작 | 격자에 있으면 제작 안 함(예외 없음) |
 | 화로 연료 | 취소. 통은 나무라서 연료로 탐 |
@@ -80,6 +87,113 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 - 새 GameCore 레시피를 추가할 때 재료 확인 리스너를 빠뜨리면, 응축 아이템이 바닐라 재료처럼 소비될 수 있습니다.
 - Crafter에는 예외가 없습니다.
 
+## 설치된 터미널 (GC-305)
+
+GDD 4.3: 터미널마다 자체 입력 인벤토리 27칸이 있고, 호퍼로 실제 아이템이 들어오며, 주변 상자를 자동으로 찾지 않습니다. 설치 위치와 개수에는 제한이 없습니다.
+
+### 저장 방식
+
+- **재고:** 설치된 통의 27칸이 터미널 재고의 원본입니다. DB에 재고를 따로 두지 않습니다(GDD 7.2의 `terminal_inventory`는 DB가 원본일 때만 필요). 그래서 호퍼·비교기는 바닐라 통과 똑같이 동작하고, 아이템과 DB를 함께 고치는 일이 없습니다.
+- **터미널 정보:** 통 블록의 PDC(`TileState`)에 `TerminalBlockData`로 저장합니다. 모두 문자열이고 키는 `gamecore:<필드>`입니다.
+
+| 필드 | 값 |
+|---|---|
+| `terminal_format` | 저장 형식 버전, 지금은 `1`. 이 필드가 없으면 일반 통 |
+| `terminal_id` | 설치마다 새로 만드는 UUID. 부쉈다가 다시 설치하면 바뀜 |
+| `registered_owner` | 등록 소유자(GC-306에서 이 플레이어가 접속 중일 때만 판매). 지금은 설치한 플레이어 |
+| `payout_recipient` | 판매 대금 수령자(GC-306). 지금은 설치한 플레이어. GDD 10.3에서 기본값이 미정이라 소유자와 같게 둠 |
+| `placed_at` | 설치 시각(epoch 밀리초) |
+
+- 필드 이름은 바꾸면 이미 설치된 터미널을 읽지 못하므로 고정입니다.
+- `terminal_format`은 있는데 다른 값을 읽지 못하면 `Corrupt`입니다. 손상된 터미널도 터미널로 취급해 보호하고, 부수면 터미널로 떨어뜨리며 경고 로그를 남깁니다.
+- 일반 통에는 이 PDC가 없고 플레이어가 블록 PDC를 쓸 방법이 없으므로, 통으로 터미널을 위조할 수 없습니다.
+- `terminals` DB 테이블(GDD 7.2)은 판매 기록이 필요한 GC-306에서 추가합니다.
+
+### 설치 (`TerminalBlockListener`)
+
+- `Valid`인 Auto-Sell Terminal을 설치하면 통이 놓이고, 같은 tick에 PDC를 쓰고 창 제목을 "Auto-Sell Terminal"로 바꿉니다.
+- 서버가 이벤트 뒤에 블록 엔티티를 다시 쓸 경우에 대비해, 다음 tick에 PDC가 있는지 다시 확인하고 없으면 다시 씁니다(경고 로그).
+- 우클릭하면 바닐라 27칸 창이 열립니다. Claim이 아직 없으므로 지금은 누구나 열고 넣고 꺼낼 수 있습니다(GDD의 Claim 밖 터미널 규칙). 권한은 GC-103에서 붙입니다.
+
+### 철거 (`TerminalBlockListener`)
+
+플레이어가 부수면 다음 순서로 처리합니다(MONITOR, 다른 플러그인이 취소하지 않은 경우만).
+
+1. 통 재고를 복사한 뒤 비웁니다.
+2. 바닐라 드롭(일반 통과 재고)을 끕니다(`setDropItems(false)`).
+3. 새 Auto-Sell Terminal 아이템 1개와 복사한 재고를 블록 자리에 떨어뜨립니다. 크리에이티브 모드면 터미널 아이템은 떨어지지 않고 재고만 떨어집니다(바닐라 블록과 같음).
+
+등록 정보(소유자·수령자)는 블록과 함께 사라집니다(GDD 4.4 "등록 정보 초기화"). 새 아이템은 항상 현재 버전으로 만듭니다.
+
+### 보호 (`TerminalProtectionListener`)
+
+| 경로 | 처리 | 이유 |
+|---|---|---|
+| 호퍼·호퍼 카트가 터미널에서 꺼냄 | 취소. 넣는 것은 허용 | 27칸은 입력 재고. GDD 9.3 "호퍼 우회 불가" |
+| 폭발(크리퍼, TNT, 침대·리스폰 정박기 등) | 터미널만 폭발 목록에서 빼서 부서지지 않음 | 폭발로 부서지면 PDC 없는 통이 떨어져 터미널이 사라짐. 폭발 약탈 규칙은 GC-307에서 다시 정함 |
+| 불 | 타지 않음 | 같은 이유 |
+| 위더 등 블록을 바꾸는 엔티티 | 취소 | 같은 이유 |
+| 피스톤 | 처리 없음 | 통은 원래 피스톤으로 밀리지 않음 |
+
+### 알려진 위험
+
+| 위험 | 내용 | 대응 |
+|---|---|---|
+| R1. 저장 시점 차이 | 설치·철거 직후 강제 종료되면 플레이어 데이터(아이템)와 월드 데이터(블록)가 다른 시점에 저장돼 복제나 유실이 생길 수 있음. GC-302의 R1과 같음 | 정기 백업, GC-308(Crash Recovery) |
+| R2. 크리에이티브 복사 | 크리에이티브 모드의 Ctrl+가운데 클릭은 블록 엔티티 데이터(PDC 포함)를 아이템으로 복사함 | 범위 밖(크리에이티브는 관리자만) |
+| R3. 다른 플러그인의 철거 | 이 플러그인을 거치지 않고 블록을 지우는 명령(`/setblock` 등)은 막지 않음 | 관리자 도구로 취급 |
+
+## 판매 주기 (GC-306)
+
+GDD 4.3: Registered Owner가 온라인일 때만 60초마다 판매하고, Payout Recipient에게 지급합니다. 수동 `/sell`과 같은 `SellService`, 같은 가격(`market.resources`)을 씁니다. 판매 처리 순서와 가격은 [docs/market.md](market.md)를 봅니다.
+
+- **주기:** 서버가 켜지고 60초 뒤부터 60초(1,200틱)마다 한 번, 메인 스레드에서 돕니다.
+- **대상:** 그 순간 **로드된 청크**에 있는 터미널 중 **Registered Owner가 접속 중**인 것. 청크가 언로드됐거나 소유자가 오프라인이면 팔지 않고, 나중에 몰아서 팔지도 않습니다(GDD 1장: 가상 소급 판매 없음).
+- **파는 것:** 27칸에서 `/sell`과 같은 규칙으로 서버가 사는 아이템(철 주괴·금 주괴·본밀 = 1, 정상 Tier 1 응축 = 576, 가격이 설정된 자원만). 나머지는 그대로 둡니다.
+- **지급:** Payout Recipient의 지갑에 MINT, reason `terminal.sell`, 거래 ID `terminal:<UUID>`. 수령자가 오프라인이어도 지갑이 있으면 지급됩니다(MS-63).
+- **순서:** 팔 아이템을 먼저 통에서 빼고 → 지급 → 결과 처리. 판매가 진행되는 동안 호퍼가 넣는 아이템은 다음 주기에 팔립니다. 같은 아이템을 두 번 팔지 않습니다.
+- **터미널당 하나:** 이전 판매가 끝나지 않았으면 그 주기는 건너뜁니다. `/terminal pause`로 멈춘 터미널도 건너뜁니다.
+- **거절**(1 minor 미만, 지갑 거절 등): 아이템을 같은 터미널에 되돌리고, 넘치거나 그 사이 터미널이 부서졌으면 그 자리에 떨어뜨립니다. INFO 로그를 남깁니다.
+- **실패(예외):** 같은 거래 ID로 한 번 재시도(두 번 지급 안 함). 또 실패하면 아이템을 보류하고 SEVERE 로그에 거래 ID와 아이템을 남깁니다(`/sell`의 M3와 같음).
+- **손상된 터미널**(`Corrupt`)은 보호되지만 팔지 않습니다.
+- 소유자에게 판매 알림은 보내지 않습니다. 마지막 판매 금액·시간 조회 같은 UI는 후속(GDD 4.5)입니다.
+
+### 실제 서버 테스트 (GC-306)
+
+Paper 26.3 build 256, 로컬 예시 가격(미승인), 서바이벌. 서버 시작 19:57:04, 판매 주기는 그 뒤 매분 4초. 결과는 DB 원장·`market_sales`와 서버 로그로 확인했습니다.
+
+| # | 시나리오 | 결과 | 확인 |
+|---|---|---|---|
+| 1 | 터미널 설치 후 철 주괴 64 + 흙 5 넣기 | 20:00:04 주기에 철 주괴 64만 판매(19,155 minor, reason `terminal.sell`, 거래 ID `terminal:…`), 흙은 남음 | ✅ |
+| 2 | `/balance` | 판매 금액만큼 증가(70,880 → 90,035 minor) | ✅ |
+| 3 | 철 주괴를 넣고 바로 접속 종료(20:00:21) → 20:01:56 재접속 | 오프라인 동안의 20:01:04 주기에는 판매 없음, 재접속 뒤 20:02:04 주기에 판매(19,143 minor) | ✅ |
+| 4 | 앞선 `/sell` 판매로 V가 올라간 상태 | 같은 64개가 19,181 → 19,155 → 19,143 minor로 계속 낮아짐(같은 `SellService`·같은 V) | ✅ |
+
+### 위험
+
+| 위험 | 내용 |
+|---|---|
+| S1. 아이템과 지급이 원자적이지 않음 | `/sell`의 M1과 같습니다. 아이템을 뺀 뒤 커밋 전에 서버가 꺼지면 통 저장 시점에 따라 유실·복제가 가능합니다. GC-308에서 다룹니다 |
+| S2. 판매 중 서버 종료 | 지급이 끝나기 전에 플러그인이 꺼지면 결과 처리가 즉시 실행되지만, 거절된 아이템을 되돌릴 때 월드가 이미 내려가고 있으면 실패할 수 있습니다. 판매는 수 밀리초라 범위가 좁습니다 |
+| S3. 로드된 청크 전체 확인 | 60초마다 로드된 모든 청크의 통을 확인합니다. 베타 규모에서는 문제없지만, 터미널이 아주 많아지면 터미널 목록을 따로 두는 방식으로 바꿉니다 |
+
+## `/terminal` (GDD 4.5 최소 UI)
+
+권한 `gamecore.terminal`(기본 허용). 바라보고 있는 Auto-Sell Terminal(5블록 이내)에 적용됩니다. GDD의 제안 명령이며 아직 승인되지 않았습니다.
+
+| 명령 | 누가 | 동작 |
+|---|---|---|
+| `/terminal` 또는 `/terminal info` | 누구나 | 소유자, 수령자, 상태(판매 중 / 일시 중지 / 소유자 오프라인으로 정지), 마지막 판매 금액과 시간 |
+| `/terminal pause` | 소유자, 관리자 | 판매 중지. 재고는 그대로, 호퍼 입고도 계속 |
+| `/terminal resume` | 소유자, 관리자 | 판매 재개 |
+| `/terminal recipient <플레이어>` | 소유자, 관리자 | Payout Recipient 변경. 이 서버에 접속한 적이 있는 플레이어만 |
+
+- **저장:** 일시 중지 여부와 마지막 판매는 `TerminalStatus`로 같은 통 PDC에 `terminal_paused`, `terminal_last_sale_minor`, `terminal_last_sale_at` 키로 저장합니다. 모두 선택 값이라 GC-305 때 설치한 터미널도 "판매 중, 판매 기록 없음"으로 읽힙니다. 읽을 수 없는 값은 없는 것으로 칩니다. 수령자 변경은 `TerminalBlockData`의 `payout_recipient`를 다시 씁니다.
+- **마지막 판매:** 판매가 끝나고 같은 터미널이 그 자리에 있으면 기록합니다. 기록에 실패해도 판매는 취소하지 않습니다.
+- **권한의 한계:** GDD 4.4는 Claim 안에서 수령자 변경을 Claim Owner만 할 수 있게 합니다. Claim이 아직 없어서 지금은 Registered Owner와 관리자(`gamecore.admin`)만 바꿀 수 있습니다. GC-307에서 Claim 역할로 바꿉니다.
+- **손상된 터미널:** "데이터가 손상돼 판매하지 않는다"고 안내합니다. 부수면 터미널 아이템과 재고가 나옵니다(GC-305).
+- 수령자가 지갑이 없는 계정(지갑 도입 전에 접속하고 그 뒤로 접속하지 않음)이면 판매가 `WALLET`으로 거절되고 아이템이 터미널로 돌아갑니다. 그 플레이어가 한 번 접속하면 해결됩니다(MS-63).
+
 ## 레시피 등록과 제거
 
 - `TerminalModule.enable()`이 `onEnable`에서 두 레시피를 추가합니다. 같은 키의 레시피가 남아 있으면 먼저 지웁니다. 추가에 실패하면 예외가 나서 플러그인 시작이 실패합니다.
@@ -87,8 +201,8 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 
 ## 테스트
 
-- **JUnit:** 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`)
-- **실제 서버 테스트:** Paper 26.3 build 240에서 1번과 9번을 확인했습니다(콘솔에서 시작 → `stop` → 다시 시작). GC-303만 있을 때와 GC-304까지 넣은 뒤 각각 확인했습니다. 레시피 추가가 실패하면 시작이 실패하므로, 오류 없이 켜진 것이 두 레시피가 추가됐다는 뜻입니다. 나머지는 플레이어가 직접 해야 해서 아직 확인하지 않았습니다.
+- **JUnit:** 판매 주기 판정(`TerminalSellCycleTest`), 상태 저장과 `/terminal` 표시(`TerminalStatusTest`), 아이템 정의와 판정(`TerminalItemsTest`), Terminal Frame 레시피(`TerminalFrameRecipeTest`), Auto-Sell Terminal 재료 규칙(`AutoSellTerminalRecipeTest`), GameCore 레시피 판정(`GameCoreRecipesTest`), 설치된 터미널 저장 형식(`TerminalBlockDataTest`), 설치 가능 판정(`TerminalItemsTest`)
+- **실제 서버 테스트:** Paper 26.3 build 240에서 1번과 9번을 확인했습니다(콘솔에서 시작 → `stop` → 다시 시작). GC-303만 있을 때와 GC-304까지 넣은 뒤 각각 확인했습니다. 레시피 추가가 실패하면 시작이 실패하므로, 오류 없이 켜진 것이 두 레시피가 추가됐다는 뜻입니다. GC-305의 18~27번은 Paper 26.3 build 256에서 서바이벌·크리에이티브로 모두 통과했습니다. 2~8번과 10~17번은 아직 확인하지 않았습니다.
 
 | # | 시나리오 | 기대 결과 | 결과 |
 |---|---|---|---|
@@ -105,13 +219,29 @@ Auto-Sell Terminal과 그 재료를 다루는 `terminal` 패키지의 문서입�
 | 11 | 바닐라 쇠창살 + Condensed Bone Meal, Terminal Frame + 바닐라 본밀 | 결과 없음 | 미확인 |
 | 12 | Frame 3개 묶음 + Condensed Bone Meal 3개 묶음 Shift 클릭 | Auto-Sell Terminal 3개, 재료 모두 소비 | 미확인 |
 | 13 | Frame + Condensed Bone Meal + 다른 아이템 1개 | 결과 없음 | 미확인 |
-| 14 | Auto-Sell Terminal 설치 시도 | 설치되지 않고 손에 남음 | 미확인 |
+| 14 | ~~Auto-Sell Terminal 설치 시도~~ | GC-305에서 18번으로 바뀜 | — |
 | 15 | Auto-Sell Terminal을 화로 연료 칸에 | 타지 않음 | 미확인 |
 | 16 | Crafter에 Frame + Condensed Bone Meal | 제작 안 함 | 미확인 |
 | 17 | 기존 응축 보호(GC-301): Condensed Bone Meal 9개로 뼈 블록 | 여전히 결과 없음 | 미확인 |
+| 18 | Auto-Sell Terminal 설치 | 통이 놓이고, 우클릭하면 "Auto-Sell Terminal" 제목의 27칸 창 | ✅ |
+| 19 | 손상된 Auto-Sell Terminal 설치 (아래 명령) | 설치되지 않고 손에 남음 | ✅ |
+| 20 | 일반 통 설치 | 바닐라 통 그대로(제목 "Barrel"), 21~25번 보호 없음 | ✅ |
+| 21 | 호퍼로 터미널 위·옆에서 넣기 | 터미널 재고로 들어감 | ✅ |
+| 22 | 터미널 아래에 호퍼, 호퍼 카트 | 꺼내지지 않음 | ✅ |
+| 23 | 재고 일부를 넣고 서바이벌로 부수기 | Auto-Sell Terminal 1개(inspect `Valid`) + 재고 전부, 일반 통·재고 중복 없음 | ✅ |
+| 24 | 23번 아이템으로 다시 설치 | 새 터미널, 재고 비어 있음 | ✅ |
+| 25 | 터미널 옆에서 TNT·크리퍼 폭발 | 터미널은 남고 주변 블록만 부서짐 | ✅ |
+| 26 | 재고를 넣은 채 서버 재시작 | 터미널 제목·재고 그대로, 다시 부수면 23번과 같음 | ✅ |
+| 27 | 크리에이티브로 부수기 | 터미널 아이템 없음, 재고만 떨어짐 | ✅ |
 
 6번에 쓸 철 블록은 OP가 PDC를 직접 써서 만듭니다. 판정은 `Unregistered`(커스텀 아이템)입니다.
 
 ```
 /give @s iron_block[custom_data={PublicBukkitValues:{"gamecore:item_id":"condensed_iron","gamecore:item_version":1}}]
+```
+
+19번에 쓸 손상된 Auto-Sell Terminal(버전 0이라 판정 `InvalidVersion`)도 OP가 PDC를 직접 써서 만듭니다.
+
+```
+/give @s barrel[custom_data={PublicBukkitValues:{"gamecore:item_id":"auto_sell_terminal","gamecore:item_version":0}}]
 ```

@@ -1,0 +1,80 @@
+package com.ourserver.gamecore.command;
+
+import com.ourserver.gamecore.common.item.CustomItemIdentification;
+import com.ourserver.gamecore.compression.CompressionRegistry;
+import com.ourserver.gamecore.compression.CompressionResource;
+import com.ourserver.gamecore.compression.CompressionTier;
+import com.ourserver.gamecore.compression.CompressionVariant;
+import com.ourserver.gamecore.economy.MarketResource;
+import org.bukkit.Material;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Which items the server buys and how many raw items they are (GDD 3.3), with no ItemStack so it can
+ * be tested without a server.
+ *
+ * <ul>
+ *   <li>A vanilla raw item of a market resource (iron ingot, gold ingot, bone meal) is 1 raw item.
+ *       Renamed vanilla items count; any GameCore custom item of the same material does not.</li>
+ *   <li>A valid Tier 1 condensed item is {@link CompressionTier#rawAmount()} (576) raw items.
+ *       Outdated or damaged condensed items, and higher tiers, are not bought (GDD: Tier 2 and 3
+ *       are never sold to the server).</li>
+ * </ul>
+ */
+public final class SellableItems {
+
+    private final CompressionRegistry compression;
+    private final Map<Material, MarketResource> rawMaterials = new EnumMap<>(Material.class);
+
+    public SellableItems(CompressionRegistry compression) {
+        this.compression = Objects.requireNonNull(compression, "compression");
+        for (MarketResource resource : MarketResource.values()) {
+            rawMaterials.put(compressionResource(resource).rawMaterial(), resource);
+        }
+    }
+
+    /** One stack's resource and raw quantity, or empty if the server does not buy it. */
+    public Optional<Sellable> classify(Material material, int amount, CustomItemIdentification identification) {
+        Objects.requireNonNull(material, "material");
+        Objects.requireNonNull(identification, "identification");
+        if (amount < 1) {
+            return Optional.empty();
+        }
+        if (identification instanceof CustomItemIdentification.NotCustom) {
+            MarketResource resource = rawMaterials.get(material);
+            return resource == null ? Optional.empty() : Optional.of(new Sellable(resource, amount));
+        }
+        if (!(identification instanceof CustomItemIdentification.Valid)) {
+            return Optional.empty();
+        }
+        Optional<CompressionVariant> variant = compression.variantOf(identification);
+        if (variant.isEmpty() || variant.get().tier() != CompressionTier.TIER_1) {
+            return Optional.empty();
+        }
+        return marketResource(variant.get().resource())
+                .map(resource -> new Sellable(resource, Math.multiplyExact((long) amount, CompressionTier.TIER_1.rawAmount())));
+    }
+
+    /** The compression resource with the same name; every market resource has one. */
+    static CompressionResource compressionResource(MarketResource resource) {
+        return CompressionResource.valueOf(resource.name());
+    }
+
+    private static Optional<MarketResource> marketResource(CompressionResource resource) {
+        return MarketResource.fromCode(resource.idName());
+    }
+
+    /** A sellable stack: its resource and how many raw items it is. */
+    public record Sellable(MarketResource resource, long rawQuantity) {
+        public Sellable {
+            Objects.requireNonNull(resource, "resource");
+            if (rawQuantity < 1) {
+                throw new IllegalArgumentException("rawQuantity must be at least 1, got " + rawQuantity);
+            }
+        }
+    }
+}
