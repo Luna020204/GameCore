@@ -106,7 +106,7 @@ Tier 규칙, 자원 11종, ID 규칙, 막는 행동과 그 판정 기준은 [doc
 
 ## 터미널 (Terminal)
 
-Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습니다. **Terminal Frame**(`terminal_frame`, GC-303)을 만든 뒤, Condensed Bone Meal과 합쳐 **Auto-Sell Terminal**(`auto_sell_terminal`, GC-304)을 만듭니다. 터미널 설치와 자동 판매는 아직 없습니다.
+Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습니다. **Terminal Frame**(`terminal_frame`, GC-303)을 만든 뒤, Condensed Bone Meal과 합쳐 **Auto-Sell Terminal**(`auto_sell_terminal`, GC-304)을 만듭니다. Auto-Sell Terminal은 설치할 수 있고(GC-305), 설치한 통의 27칸에 호퍼로 재고를 모읍니다. 자동 판매(GC-306)는 아직 없습니다.
 
 1단계: 작업대에 아래처럼 배치하면 Terminal Frame 1개가 나옵니다. 재료는 바닐라 아이템만 인정하고, 모루로 이름만 바꾼 아이템은 바닐라로 칩니다.
 
@@ -118,7 +118,7 @@ Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습
 
 2단계: Terminal Frame 1개와 Condensed Bone Meal 1개를 작업대 아무 칸에나 올리면 Auto-Sell Terminal 1개가 나옵니다. 바닐라 쇠창살이나 본밀로는 만들어지지 않고, Crafter로도 만들 수 없습니다.
 
-두 아이템 모두 아직 블록으로 설치되지 않고, 바닐라 제작 재료나 화로 연료로도 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
+설치된 터미널은 부수면 Auto-Sell Terminal 아이템과 재고가 그대로 떨어지고, 폭발·불로는 부서지지 않으며, 호퍼로 꺼낼 수 없습니다. Terminal Frame은 설치되지 않습니다. 두 아이템 모두 바닐라 제작 재료나 화로 연료로 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
 
 ## 데이터베이스
 
@@ -215,7 +215,13 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 - 철 주괴·금 주괴·본밀(1개 = 1)과 정상 Tier 1 응축 아이템(1개 = 576)을 삽니다.
 - **가격은 `config.yml`의 `market.resources`에 설정한 자원만 삽니다.** 기본 설정에는 가격이 없어서 설정 전에는 아무것도 팔리지 않습니다. 가격 수치는 베타 전 승인이 필요합니다.
 
+`/market`(권한 `gamecore.market`)으로 현재 매입가, 추세 화살표, 24시간 변화율을 볼 수 있습니다. 실제 판매량과 가격 공식은 공개하지 않습니다.
+
 가격 함수, 판매 처리 순서, 위험은 [docs/market.md](docs/market.md)에 있습니다.
+
+## Claim (GC-101~106)
+
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. `/claim buy <3|7|30>`로 선택 영역을 빌리고 `/claim renew`로 연장합니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 처음 한 번은 `/claim starter`로 1,024블록²까지 7일 무료 Claim을 만들 수 있습니다. 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르고, `/claim info`로 서 있는 땅의 Claim을 봅니다. 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
 ## 패키지 구조
 

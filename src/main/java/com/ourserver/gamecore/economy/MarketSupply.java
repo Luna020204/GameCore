@@ -53,6 +53,14 @@ public final class MarketSupply {
         return repository.volumeSince(connection, resource, windowStart(now));
     }
 
+    /**
+     * V as it was at {@code then}: sales in the 24 hours before {@code then}. Used for the 24-hour
+     * price change on the market board; on the caller's connection.
+     */
+    long volumeAsOf(Connection connection, MarketResource resource, long then) throws SQLException {
+        return repository.volumeBetween(connection, resource, windowStart(then), then);
+    }
+
     /** Records one resource of a sale, on the caller's connection and transaction. */
     void record(Connection connection, MarketSale sale) throws SQLException {
         repository.record(connection, sale);

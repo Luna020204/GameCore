@@ -1,6 +1,11 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.claims.ClaimCommand;
+import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
+import com.ourserver.gamecore.claims.ClaimPolicies;
+import com.ourserver.gamecore.claims.ClaimProtectionListener;
 import com.ourserver.gamecore.command.BalanceCommand;
+import com.ourserver.gamecore.command.MarketCommand;
 import com.ourserver.gamecore.command.SellCommand;
 import com.ourserver.gamecore.command.SellableItems;
 import com.ourserver.gamecore.common.item.CustomItemKeys;
@@ -62,8 +67,9 @@ public final class GameCore extends JavaPlugin {
     // Everything that starts after the core services. If any of it throws, startup is undone.
     private void startModules() {
         // Every module that owns permission actions adds its provider here, before the registry is
-        // built. None do yet, so every check is denied with no_policy.
+        // built. Actions without a policy are denied with no_policy.
         List<PermissionPolicyProvider> policyProviders = new ArrayList<>();
+        policyProviders.add(ClaimPolicies.provider());
         permissions = PermissionRegistry.create(getLogger(), policyProviders);
 
         boolean itemTestCommands = TestCustomItems.isEnabled(getConfig());
@@ -81,8 +87,9 @@ public final class GameCore extends JavaPlugin {
         // Feature modules register their listeners, commands and tasks here,
         // receiving customItems through their constructors.
         new CompressionModule(this, customItems).enable();
-        // Kept even if a later step fails, so onDisable removes its recipe.
-        terminal = new TerminalModule(this, customItems);
+        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
+        // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
+        terminal = new TerminalModule(this, customItems, services.sales(), sellable);
         terminal.enable();
         if (itemTestCommands) {
             CustomItemTestCommand command = new CustomItemTestCommand(customItems);
@@ -94,10 +101,19 @@ public final class GameCore extends JavaPlugin {
         BalanceCommand balance = new BalanceCommand(services.wallets(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> balance.register(event.registrar()));
         getServer().getPluginManager().registerEvents(balance, this);
-        SellCommand sell = new SellCommand(services.sales(), customItems.identifier(),
-                new SellableItems(CompressionRegistry.ofEnabled()), this);
+        SellCommand sell = new SellCommand(services.sales(), customItems.identifier(), sellable, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> sell.register(event.registrar()));
         getServer().getPluginManager().registerEvents(sell, this);
+        MarketCommand market = new MarketCommand(services.marketBoard(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
+        ClaimCommand claim = new ClaimCommand(services.claims(), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(claim, this);
+        getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);
+        // Its timer is cancelled with every other task in onDisable.
+        ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);
+        getServer().getPluginManager().registerEvents(expiryNotifier, this);
+        expiryNotifier.start();
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);

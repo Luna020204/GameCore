@@ -16,9 +16,10 @@ import java.util.Objects;
  * The custom item definitions of the terminal module. {@link #registerItems} is its
  * {@link CustomItemProvider}.
  *
- * <p>The Terminal Frame is IRON_BARS and the Auto-Sell Terminal a BARREL underneath (a barrel has
- * the 27 slots a terminal will need, GC-305). {@link TerminalItemGuard} blocks placing both, so
- * their PDC is never lost to a placed block, and keeps them out of vanilla crafting and furnaces.
+ * <p>The Terminal Frame is IRON_BARS and the Auto-Sell Terminal a BARREL underneath; the placed
+ * barrel's 27 slots are the terminal's stock (GC-305). {@link TerminalItemGuard} blocks placing
+ * frames and damaged copies, so their PDC is never lost to a plain block, and keeps terminal
+ * items out of vanilla crafting and furnaces.
  */
 public final class TerminalItems {
 
@@ -57,6 +58,16 @@ public final class TerminalItems {
     public static void registerItems(CustomItemRegistry.Builder builder) {
         Objects.requireNonNull(builder, "builder");
         DEFINITIONS.forEach(builder::register);
+    }
+
+    /**
+     * Whether an item with this identification may be placed as a block: only a valid Auto-Sell
+     * Terminal, which becomes a working terminal (GC-305). Frames and damaged copies may not.
+     */
+    public static boolean isPlaceable(CustomItemIdentification identification) {
+        Objects.requireNonNull(identification, "identification");
+        return identification instanceof CustomItemIdentification.Valid valid
+                && valid.definition().equals(AUTO_SELL_TERMINAL);
     }
 
     /**

@@ -111,6 +111,18 @@ class TerminalItemsTest {
     }
 
     @Test
+    void onlyAValidAutoSellTerminalIsPlaceable() {
+        CustomItemDefinition terminal = TerminalItems.AUTO_SELL_TERMINAL;
+        assertTrue(TerminalItems.isPlaceable(new CustomItemIdentification.Valid(terminal)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.Valid(TerminalItems.TERMINAL_FRAME)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.Outdated(terminal, 0)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.InvalidVersion(terminal, null)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.MaterialMismatch(terminal, Material.CHEST)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.Valid(CompressionItems.CONDENSED_BONE_MEAL)));
+        assertFalse(TerminalItems.isPlaceable(new CustomItemIdentification.NotCustom()));
+    }
+
+    @Test
     void vanillaAndOtherItemsAreNotTerminalItems() {
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.NotCustom()));
         assertFalse(TerminalItems.isTerminalItem(new CustomItemIdentification.Malformed("Terminal_Frame")));
