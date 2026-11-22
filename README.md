@@ -120,6 +120,8 @@ Auto-Sell Terminal과 그 재료입니다. 지금은 2단계 제작까지 있습
 
 설치된 터미널은 부수면 Auto-Sell Terminal 아이템과 재고가 그대로 떨어지고, 폭발·불로는 부서지지 않으며, 호퍼로 꺼낼 수 없습니다. Terminal Frame은 설치되지 않습니다. 두 아이템 모두 바닐라 제작 재료나 화로 연료로 쓰이지 않습니다. 레시피 책에는 나오지 않습니다. 자세한 규칙과 서버 테스트 목록은 [docs/terminal.md](docs/terminal.md)에 있습니다.
 
+**터미널 census (GDD 6.2):** 5분마다 로드된 청크의 터미널을 세어 서버 로그에 한 줄, `plugins/GameCore/census/terminals-<UTC 날짜>.csv`에 한 행을 남깁니다. 판매 주기가 지금 그 터미널을 어떻게 처리할지에 따라 `ready`(다음 주기에 판매), `owner_offline`, `paused`, `claim_blocked`(Claim 만료), `stopped`(긴급 중단), `reserved`(예약된 판매 처리 중)로 나눕니다. 같은 행에 접속자·AFK 접속자(5분 이상 입력 없음), `ready`인데 소유자가 AFK인 터미널, 로드된 청크·강제 로드 청크·터미널이 있는 청크 수도 남깁니다. 언로드된 청크의 터미널은 서버가 볼 수 없고 판매하지도 않으므로 세지 않습니다. 읽기만 하며, 파일 쓰기는 메인 스레드 밖에서 합니다.
+
 ## 데이터베이스
 
 GameCore는 서버 데이터를 SQLite 파일 하나에 저장합니다. SQLite 드라이버(`sqlite-jdbc`)는 Paper 서버에 이미 들어 있으므로 플러그인 JAR에 포함하지 않습니다. 테스트에서만 같은 버전을 `testRuntimeOnly`로 받습니다.

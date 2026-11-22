@@ -66,6 +66,8 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
         sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales, autoSell);
         sellCycle.start();
+        // GDD 6.2: chunk state and AFK owners every 5 minutes. Its timer ends with every other task in onDisable.
+        new TerminalCensus(plugin, blocks, claims, autoSell, plugin.getDataFolder().toPath()).start();
         TerminalCommand command = new TerminalCommand(plugin, blocks, claims);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> command.register(event.registrar()));
 
