@@ -8,6 +8,9 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -27,6 +30,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,6 +76,8 @@ public final class ClaimCommand implements Listener {
     private final ClaimService claims;
     private final Plugin plugin;
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
+    // Players asked "claim this area?" whose answer is pending. Their selection cannot change until they answer.
+    private final Set<UUID> awaiting = ConcurrentHashMap.newKeySet();
     private final ClaimOutline outline;
 
     public ClaimCommand(ClaimService claims, Plugin plugin) {
@@ -93,6 +99,7 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("show").executes(context -> withPlayer(context, this::show)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("cancel").executes(context -> withPlayer(context, this::cancel)))
                 .then(Commands.literal("starter")
                         .executes(context -> withPlayer(context, player -> starter(player, false)))
                         .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> starter(player, true)))))
@@ -149,6 +156,11 @@ public final class ClaimCommand implements Listener {
     }
 
     private void mark(Player player, boolean first) {
+        if (awaiting.contains(player.getUniqueId())) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Your selection is waiting for an answer. Pick an option"
+                    + " above, or type <white>/claim cancel</white> to choose another area."));
+            return;
+        }
         Location here = player.getLocation();
         Corner corner = new Corner(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
         Selection selection = selections.merge(player.getUniqueId(),
@@ -167,7 +179,61 @@ public final class ClaimCommand implements Listener {
                 Placeholder.unparsed("a", area == null ? "" : Long.toString(area.area())))));
         if (area != null) {
             outline.show(player, area, ClaimOutline.Kind.SELECTION);
+            awaiting.add(player.getUniqueId());
+            player.sendMessage(prompt(area));
         }
+    }
+
+    /**
+     * "Claim this area?" with one button per way to claim it and a cancel button. A button runs the
+     * confirmed command, so clicking it is the confirmation. The starter button is left out when the
+     * area is too big for a starter claim.
+     */
+    static Component prompt(ClaimArea area) {
+        Component text = MINI_MESSAGE.deserialize("<gold>Claim this area?</gold> <white><w> × <l> = <a> blocks</white>",
+                TagResolver.resolver(Placeholder.unparsed("w", Long.toString(area.width())),
+                        Placeholder.unparsed("l", Long.toString(area.length())),
+                        Placeholder.unparsed("a", Long.toString(area.area()))));
+        Component buttons = Component.empty();
+        if (area.area() <= ClaimService.STARTER_MAX_AREA) {
+            buttons = buttons.append(button("[Free starter claim, 7 days]", NamedTextColor.GREEN, "/claim starter confirm",
+                    "Use your free starter claim (once per account)")).append(Component.space());
+        }
+        for (int days : ClaimPricing.DURATIONS) {
+            String price = ClaimPricing.price(area.area(), days).format();
+            buttons = buttons.append(button("[" + days + " days: " + price + " coins]", NamedTextColor.YELLOW,
+                    "/claim buy " + days + " confirm", "Pay " + price + " coins from your wallet now")).append(Component.space());
+        }
+        buttons = buttons.append(button("[Cancel]", NamedTextColor.RED, "/claim cancel", "Clear this selection"));
+        return text.appendNewline().append(buttons).appendNewline().append(MINI_MESSAGE.deserialize(
+                "<gray>Clicking claims the land at once. Until you choose, the corners cannot be moved."));
+    }
+
+    private static Component button(String label, NamedTextColor color, String command, String hover) {
+        return Component.text(label, color)
+                .clickEvent(ClickEvent.runCommand(command))
+                .hoverEvent(HoverEvent.showText(Component.text(hover)));
+    }
+
+    private void cancel(Player player) {
+        UUID id = player.getUniqueId();
+        boolean had = awaiting.remove(id) | selections.remove(id) != null;
+        outline.hide(id);
+        player.sendMessage(MINI_MESSAGE.deserialize(had
+                ? "<gray>Selection cleared. Mark new corners with <white>/claim pos1</white> and <white>/claim pos2</white>."
+                : "<gray>You have no selection."));
+    }
+
+    // A claim was made from the selection: it is used up, so the corners are free again.
+    private void finish(UUID id) {
+        awaiting.remove(id);
+        selections.remove(id);
+    }
+
+    private Component rejected(UUID id, String reason) {
+        String hint = awaiting.contains(id)
+                ? "<newline><gray>Pick another option, or type <white>/claim cancel</white> to choose another area." : "";
+        return MINI_MESSAGE.deserialize("<red>Not done: <reason>" + hint, Placeholder.unparsed("reason", reason));
     }
 
     // Outlines the active claim the player stands in: green if they have a role in it, red if not.
@@ -257,10 +323,13 @@ public final class ClaimCommand implements Listener {
                     Placeholder.unparsed("a", Long.toString(area.area()))));
             return;
         }
-        reply(claims.useStarter(player.getUniqueId(), area), player.getUniqueId(), result -> switch (result) {
-            case ClaimService.CreateResult.Created created -> describe("<green>Your starter claim is ready.", created.claim());
-            case ClaimService.CreateResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not done: <reason>",
-                    Placeholder.unparsed("reason", explain(rejected.reason())));
+        UUID id = player.getUniqueId();
+        reply(claims.useStarter(id, area), id, result -> switch (result) {
+            case ClaimService.CreateResult.Created created -> {
+                finish(id);
+                yield describe("<green>Your starter claim is ready.", created.claim());
+            }
+            case ClaimService.CreateResult.Rejected rejected -> rejected(id, explain(rejected.reason()));
         });
     }
 
@@ -283,7 +352,13 @@ public final class ClaimCommand implements Listener {
                             Placeholder.unparsed("d", Integer.toString(days)), Placeholder.unparsed("p", price))));
             return;
         }
-        reply(claims.buy(player.getUniqueId(), area, days), player.getUniqueId(), this::purchaseMessage);
+        UUID id = player.getUniqueId();
+        reply(claims.buy(id, area, days), id, result -> {
+            if (result instanceof ClaimService.PurchaseResult.Paid) {
+                finish(id);
+            }
+            return purchaseMessage(result);
+        });
     }
 
     private void renew(Player player, int days, boolean confirm) {
@@ -443,6 +518,7 @@ public final class ClaimCommand implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         selections.remove(event.getPlayer().getUniqueId());
+        awaiting.remove(event.getPlayer().getUniqueId());
         outline.hide(event.getPlayer().getUniqueId());
     }
 
