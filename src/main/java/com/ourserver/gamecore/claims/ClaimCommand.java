@@ -63,6 +63,8 @@ public final class ClaimCommand implements Listener {
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
     private static final Component PLAYERS_ONLY = MINI_MESSAGE.deserialize("<red>Only players can use this command.");
+    static final Component PROTECTED_ONLY = MINI_MESSAGE.deserialize(
+            "<gold>This land is claimed and protected.\n<gray>Only its owner and members can see its details.");
     private static final Component FAILED = MINI_MESSAGE.deserialize("<red>Could not read claims. Please try again in a moment.");
     private static final Component NEED_SELECTION =
             MINI_MESSAGE.deserialize("<yellow>Mark two corners in the same world first: /claim pos1 and /claim pos2.");
@@ -165,10 +167,25 @@ public final class ClaimCommand implements Listener {
     private void info(Player player) {
         Location here = player.getLocation();
         UUID id = player.getUniqueId();
+        boolean admin = player.hasPermission(ADMIN_PERMISSION);
         reply(claims.claimAt(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ()), id, found -> found
-                .map(claim -> describe("<gold>This land is claimed.", claim)
-                        .append(members(claims.index().byId(claim.claimId()).orElse(null), id)))
+                .map(claim -> {
+                    ActiveClaim active = claims.index().byId(claim.claimId()).orElse(null);
+                    if (!seesDetails(active == null ? ClaimRole.VISITOR : active.roleOf(id), admin)) {
+                        return PROTECTED_ONLY;
+                    }
+                    return describe("<gold>This land is claimed.", claim).append(members(active, id));
+                })
                 .orElse(MINI_MESSAGE.deserialize("<gray>This land is not claimed.")));
+    }
+
+    /**
+     * GDD 1.3: anyone may learn that land is protected, but its owner, size, expiry and members are
+     * shown only to the owner, its Managers and Members, and admins. Knowing the expiry would let a
+     * visitor time a raid. A claim whose roles cannot be read counts as a visitor's.
+     */
+    static boolean seesDetails(ClaimRole role, boolean admin) {
+        return admin || role != ClaimRole.VISITOR;
     }
 
     private Component members(ActiveClaim active, UUID viewer) {
