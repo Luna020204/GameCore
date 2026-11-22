@@ -28,6 +28,9 @@ import com.ourserver.gamecore.identity.permission.PermissionService;
 import com.ourserver.gamecore.performance.PerformanceCommand;
 import com.ourserver.gamecore.performance.PerformanceSettings;
 import com.ourserver.gamecore.performance.TickMonitor;
+import com.ourserver.gamecore.playtest.PlaytestCommand;
+import com.ourserver.gamecore.playtest.PlaytestListener;
+import com.ourserver.gamecore.playtest.PlaytestLog;
 import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
@@ -139,6 +142,14 @@ public final class GameCore extends JavaPlugin {
         getServer().getPluginManager().registerEvents(ticks, this);
         PerformanceCommand perf = new PerformanceCommand(ticks, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> perf.register(event.registrar()));
+
+        // GDD 9.5: first-time milestones for the playtest report.
+        PlaytestLog playtest = new PlaytestLog(services.database(), Clock.systemUTC());
+        getServer().getPluginManager().registerEvents(
+                new PlaytestListener(playtest, customItems.identifier(), getLogger()), this);
+        PlaytestCommand playtestCommand = new PlaytestCommand(playtest, this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
+                event -> playtestCommand.register(event.registrar()));
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
