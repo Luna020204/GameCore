@@ -118,7 +118,12 @@ final class TerminalCommand {
     private int info(Player player, Block block, TerminalBlockData data) {
         TerminalStatus status = block.getState(false) instanceof Barrel barrel ? blocks.readStatus(barrel) : TerminalStatus.NEW;
         boolean ownerOnline = plugin.getServer().getPlayer(data.registeredOwner()) != null;
-        String state = state(status.paused(), ownerOnline);
+        long now = System.currentTimeMillis();
+        boolean claimActive = block.getState(false) instanceof Barrel bound
+                && blocks.readClaim(bound).map(binding -> binding.allowsSelling(
+                        binding.claimId() == null ? java.util.Optional.empty() : claims.byId(binding.claimId()), now))
+                .orElse(true);
+        String state = state(status.paused(), ownerOnline, claimActive);
         player.sendMessage(MINI_MESSAGE.deserialize(
                 "<gold>Auto-Sell Terminal</gold>\n"
                         + "<gray>Owner: <white><owner></white>\n"
@@ -201,6 +206,13 @@ final class TerminalCommand {
     }
 
     /** MiniMessage text for the selling state. */
+    static String state(boolean paused, boolean ownerOnline, boolean claimActive) {
+        if (!claimActive) {
+            return "<red>Stopped (its claim expired)";
+        }
+        return state(paused, ownerOnline);
+    }
+
     static String state(boolean paused, boolean ownerOnline) {
         if (paused) {
             return "<yellow>Paused";

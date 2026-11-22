@@ -56,10 +56,14 @@ final class TerminalSellCycle implements Runnable {
     private final TerminalSaleCompletions completions = new TerminalSaleCompletions();
     private BukkitTask task;
 
-    TerminalSellCycle(Plugin plugin, TerminalBlocks blocks, CustomItemIdentifier identifier, SellableItems sellable,
+    private final com.ourserver.gamecore.claims.ClaimIndex claims;
+
+    TerminalSellCycle(Plugin plugin, TerminalBlocks blocks, com.ourserver.gamecore.claims.ClaimIndex claims,
+                      CustomItemIdentifier identifier, SellableItems sellable,
                       SellService sales) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.claims = Objects.requireNonNull(claims, "claims");
         this.identifier = Objects.requireNonNull(identifier, "identifier");
         this.sellable = Objects.requireNonNull(sellable, "sellable");
         this.sales = Objects.requireNonNull(sales, "sales");
@@ -121,6 +125,7 @@ final class TerminalSellCycle implements Runnable {
         } else {
             if (!shouldSell(plugin.getServer().getPlayer(data.registeredOwner()) != null,
                     blocks.readStatus(barrel).paused(), false)) return;
+            if (!claimAllowsSelling(barrel)) return;
             Map<Integer, String> slots = new HashMap<>();
             Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
             ItemStack[] stock = barrel.getInventory().getContents();
@@ -207,6 +212,21 @@ final class TerminalSellCycle implements Runnable {
     }
 
     /** A terminal sells when its Registered Owner is online, it is not paused, and no sale is running. */
+    // GDD 4.4: a terminal of a claim stops when that claim expires, and a new claim over it does not
+    // restore it. A terminal placed before bindings existed is bound now, to where it stands.
+    private boolean claimAllowsSelling(Barrel barrel) {
+        long now = System.currentTimeMillis();
+        var binding = blocks.readClaim(barrel);
+        if (binding.isEmpty()) {
+            TerminalClaimBinding adopted = TerminalClaimBinding.at(
+                    claims.at(barrel.getWorld().getUID(), barrel.getX(), barrel.getZ(), now));
+            blocks.writeClaim(barrel.getBlock(), adopted);
+            binding = java.util.Optional.of(adopted);
+        }
+        UUID claimId = binding.get().claimId();
+        return binding.get().allowsSelling(claimId == null ? java.util.Optional.empty() : claims.byId(claimId), now);
+    }
+
     static boolean shouldSell(boolean ownerOnline, boolean paused, boolean saleRunning) {
         return ownerOnline && !paused && !saleRunning;
     }

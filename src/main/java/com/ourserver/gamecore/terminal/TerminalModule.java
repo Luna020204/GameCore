@@ -53,9 +53,9 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalFrameCraftListener(frameRecipeKey, items.identifier()), plugin);
         plugins.registerEvents(new AutoSellTerminalCraftListener(terminalRecipeKey, items.identifier()), plugin);
         TerminalBlocks blocks = new TerminalBlocks(plugin);
-        plugins.registerEvents(new TerminalBlockListener(plugin, blocks, items.identifier(), items.factory()), plugin);
+        plugins.registerEvents(new TerminalBlockListener(plugin, blocks, claims, items.identifier(), items.factory()), plugin);
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
-        sellCycle = new TerminalSellCycle(plugin, blocks, items.identifier(), sellable, sales);
+        sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales);
         sellCycle.start();
         TerminalCommand command = new TerminalCommand(plugin, blocks, claims);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> command.register(event.registrar()));
