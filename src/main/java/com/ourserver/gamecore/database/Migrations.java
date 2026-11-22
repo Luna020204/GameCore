@@ -218,11 +218,27 @@ public final class Migrations {
             "CREATE TRIGGER admin_events_no_delete BEFORE DELETE ON admin_events"
                     + " BEGIN SELECT RAISE(ABORT, 'admin events are immutable'); END");
 
+    /**
+     * GDD 9.5 playtest metrics: the first time each player reached a milestone that no other table
+     * records (crafting a Condensed Bone Meal or an Auto-Sell Terminal, placing a terminal). The
+     * primary key keeps only the first time.
+     */
+    static final Migration V8_PLAYTEST_MILESTONES = Migration.ofStatements(8, "Create playtest milestones",
+            "CREATE TABLE playtest_milestones ("
+                    + " player_uuid TEXT NOT NULL REFERENCES players(player_uuid),"
+                    + " milestone TEXT NOT NULL,"
+                    + " reached_at INTEGER NOT NULL,"
+                    + " PRIMARY KEY (player_uuid, milestone),"
+                    + " CHECK (typeof(milestone) = 'text' AND length(milestone) BETWEEN 1 AND 64"
+                    + " AND milestone NOT GLOB '*[^a-z0-9_]*'),"
+                    + " CHECK (typeof(reached_at) = 'integer' AND reached_at >= 0)"
+                    + ")");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
         return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
-                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS);
+                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES);
     }
 }

@@ -63,7 +63,7 @@ class MarketSalesMigrationTest {
 
     @Test
     void newDatabaseAppliesAllThreeVersions() throws Exception {
-        assertEquals(new MigrationResult(0, 7, List.of(1, 2, 3, 4, 5, 6, 7)), migrate());
+        assertEquals(new MigrationResult(0, 8, List.of(1, 2, 3, 4, 5, 6, 7, 8)), migrate());
 
         assertEquals(List.of("index|market_sales_resource_time", "table|market_sales", "trigger|market_sales_no_update"),
                 queryStrings("SELECT type || '|' || name FROM sqlite_master WHERE name LIKE 'market_sales%'"
@@ -77,7 +77,7 @@ class MarketSalesMigrationTest {
         seedPaidSale("t1");
         restart();
 
-        assertEquals(new MigrationResult(2, 7, List.of(3, 4, 5, 6, 7)), migrate());
+        assertEquals(new MigrationResult(2, 8, List.of(3, 4, 5, 6, 7, 8)), migrate());
         assertEquals(List.of("t1"), queryStrings("SELECT transaction_id FROM ledger_entries"));
         assertEquals(List.of("0"), queryStrings("SELECT count(*) FROM market_sales"));
     }
@@ -90,7 +90,7 @@ class MarketSalesMigrationTest {
         exec(sale("t1", "gold", 64, 5));
         restart();
 
-        assertEquals(new MigrationResult(7, 7, List.of()), migrate());
+        assertEquals(new MigrationResult(8, 8, List.of()), migrate());
         assertEquals(List.of("t1|gold|64|5", "t1|iron|640|5"), queryStrings(
                 "SELECT transaction_id || '|' || resource || '|' || raw_quantity || '|' || sold_at"
                         + " FROM market_sales ORDER BY resource"));
