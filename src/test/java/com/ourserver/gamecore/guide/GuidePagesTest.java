@@ -65,9 +65,9 @@ class GuidePagesTest {
     void commandArgumentsShowTheirAngleBrackets() {
         String claim = plain(GuidePages.Topic.CLAIM);
 
-        assertTrue(claim.contains("/claim buy <3|7|30>"), claim);
-        assertTrue(claim.contains("/claim trust <player> <manager|member>"), claim);
-        assertTrue(claim.contains("/claim renew <3|7|30>"), claim);
+        assertTrue(claim.contains("/claim buy <days> rents your selection for 3, 7 or 30 days."), claim);
+        assertTrue(claim.contains("/claim trust <player> manager or member"), claim);
+        assertTrue(claim.contains("/claim renew <days> (3, 7 or 30)"), claim);
         assertTrue(plain(GuidePages.Topic.TERMINAL).contains("/terminal recipient <player>"));
     }
 
@@ -77,9 +77,9 @@ class GuidePagesTest {
         String terminal = plain(GuidePages.Topic.TERMINAL);
 
         assertTrue(condense.contains("Fill all 9 slots of a crafting table with 64 bone meal each (576 in total)"), condense);
-        assertTrue(terminal.contains("Iron Block | Redstone Dust | Iron Block"));
-        assertTrue(terminal.contains("Hopper | Chest | Hopper"));
-        assertTrue(terminal.contains("Gold Ingot | Redstone Comparator | Gold Ingot"));
+        assertTrue(terminal.contains("Top: Iron Block, Redstone Dust, Iron Block"));
+        assertTrue(terminal.contains("Middle: Hopper, Chest, Hopper"));
+        assertTrue(terminal.contains("Bottom: Gold Ingot, Redstone Comparator, Gold Ingot"));
         assertTrue(terminal.contains("Every 60 seconds"));
         assertTrue(terminal.contains("only while its owner is online"));
     }
@@ -96,6 +96,13 @@ class GuidePagesTest {
         assertEquals(Set.of("claim", "sell", "condense", "terminal"), children);
         assertTrue(node.getCommand() != null, "/guide alone shows the overview");
         assertEquals("gamecore.guide", GuideCommand.PERMISSION);
+    }
+
+    @Test
+    void noPageUsesAPipeBecauseTheGameFontDrawsItLikeAnL() {
+        for (GuidePages.Topic topic : GuidePages.Topic.values()) {
+            assertFalse(plain(topic).contains("|"), topic + " contains |");
+        }
     }
 
     @Test
