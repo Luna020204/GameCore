@@ -67,18 +67,18 @@ public final class GuidePages {
                 + " <white>/claim pos2</white>. A claim covers the full height."
                 + "\n<gray>Your first claim is free: <white>/claim starter</white> gives up to "
                 + number(ClaimService.STARTER_MAX_AREA) + " blocks for " + starterDays + " days, once per account."
-                + "\n<gray>After that, <white>/claim buy \\<3|7|30></white> rents your selection. "
+                + "\n<gray>After that, <white>/claim buy \\<days></white> rents your selection for 3, 7 or 30 days. "
                 + "For example " + number(EXAMPLE_AREA) + " blocks cost " + coins(EXAMPLE_AREA, 3) + " for 3 days, "
                 + coins(EXAMPLE_AREA, 7) + " for 7 and " + coins(EXAMPLE_AREA, 30) + " for 30."
                 + "\n<gray>You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims, "
                 + number(ClaimService.MAX_TOTAL_AREA) + " blocks in total."
-                + "\n<gray><white>/claim trust \\<player> \\<manager|member></white> shares it. "
+                + "\n<gray><white>/claim trust \\<player> manager</white> or <white>member</white> shares it. "
                 + "<white>/claim list</white> and <white>/claim info</white> show what you have."
                 + "\n<yellow>You are warned " + ClaimService.EXPIRY_WARNING.toHours() + " hours before a claim expires."
                 + " When it expires, protection ends at once and anyone may loot it.</yellow>"
                 + " <gray>Nobody, not even you, can claim that ground again for "
-                + ClaimService.LOCKOUT.toMinutes() + " minutes. Stand in it and type <white>/claim renew \\<3|7|30></white>"
-                + " in time.";
+                + ClaimService.LOCKOUT.toMinutes() + " minutes. Stand in it and type <white>/claim renew \\<days></white>"
+                + " (3, 7 or 30) in time.";
     }
 
     private static String sell() {
@@ -102,9 +102,9 @@ public final class GuidePages {
     private static String terminal() {
         return "<gold>Auto-Sell Terminal</gold>"
                 + "\n<gray>First craft a <white>Terminal Frame</white>:"
-                + "\n<white>  Iron Block | Redstone Dust | Iron Block"
-                + "\n<white>  Hopper | Chest | Hopper"
-                + "\n<white>  Gold Ingot | Redstone Comparator | Gold Ingot"
+                + "\n<gray>  Top: <white>Iron Block, Redstone Dust, Iron Block"
+                + "\n<gray>  Middle: <white>Hopper, Chest, Hopper"
+                + "\n<gray>  Bottom: <white>Gold Ingot, Redstone Comparator, Gold Ingot"
                 + "\n<gray>Then put the Frame and 1 Condensed Bone Meal anywhere in a crafting table."
                 + "\n<gray>Place it and feed it with hoppers. Every " + TERMINAL_SELL_SECONDS + " seconds it sells what is"
                 + " inside, but only while its owner is online. Nothing is sold while they are away."

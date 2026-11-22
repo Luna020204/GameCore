@@ -144,9 +144,10 @@ public final class AdminCommand {
     }
 
     private int usage(CommandSender sender) {
-        sender.sendMessage(MINI_MESSAGE.deserialize("<gold>/gcadmin</gold> <gray>status | autosell stop|resume|status"
-                + " | wallet grant|take <player> <amount> | wallet reset <player> | tx <id> | market | terminal"
-                + " | claim expire-in <seconds> | log [count]"));
+        // No "|": the game font draws it like an "l".
+        sender.sendMessage(MINI_MESSAGE.deserialize("<gold>/gcadmin</gold> <gray>status, autosell stop/resume/status,"
+                + " wallet grant/take <player> <amount>, wallet reset <player>, tx <id>, market, terminal,"
+                + " claim expire-in <seconds>, log [count]"));
         return Command.SINGLE_SUCCESS;
     }
 
