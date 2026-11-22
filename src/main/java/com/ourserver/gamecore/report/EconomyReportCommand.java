@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ourserver.gamecore.database.DatabaseManager;
+import com.ourserver.gamecore.economy.MarketPriceHistory;
 import com.ourserver.gamecore.economy.Money;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -13,6 +14,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,10 +35,12 @@ public final class EconomyReportCommand {
     static final int MAX_HOURS = 24 * 30;
 
     private final DatabaseManager database;
+    private final MarketPriceHistory prices;
     private final Plugin plugin;
 
-    public EconomyReportCommand(DatabaseManager database, Plugin plugin) {
+    public EconomyReportCommand(DatabaseManager database, MarketPriceHistory prices, Plugin plugin) {
         this.database = Objects.requireNonNull(database, "database");
+        this.prices = Objects.requireNonNull(prices, "prices");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
     }
 
@@ -55,7 +60,8 @@ public final class EconomyReportCommand {
     private int run(CommandSender sender, int hours) {
         long since = System.currentTimeMillis() - hours * 3_600_000L;
         UUID player = sender instanceof Player p ? p.getUniqueId() : null;
-        database.submit(connection -> EconomyFlowQuery.read(connection, since)).whenComplete((flow, failure) -> {
+        database.submit(connection -> EconomyFlowQuery.read(connection, since))
+                .thenCombine(prices.ranges(since), Report::new).whenComplete((result, failure) -> {
             try {
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     if (failure != null) {
@@ -67,13 +73,34 @@ public final class EconomyReportCommand {
                     }
                     sender.sendMessage(failure != null
                             ? Component.text("Could not read the ledger. See the server log.", NamedTextColor.RED)
-                            : report(flow, hours));
+                            : report(result.flow(), hours).appendNewline().append(ranges(result.ranges())));
                 });
             } catch (RuntimeException e) {
                 // The plugin is disabling.
             }
         });
         return Command.SINGLE_SUCCESS;
+    }
+
+    private record Report(EconomyFlow flow, List<MarketPriceHistory.PriceRange> ranges) {
+    }
+
+    /** GDD 9.5: how far each price moved in the period, from the 10-minute samples. */
+    static Component ranges(List<MarketPriceHistory.PriceRange> ranges) {
+        if (ranges.isEmpty()) {
+            return Component.text("No price samples in this period.", NamedTextColor.GRAY);
+        }
+        Component text = Component.text("Sampled prices (coins per raw item):", NamedTextColor.GRAY);
+        for (MarketPriceHistory.PriceRange range : ranges) {
+            text = text.appendNewline().append(Component.text("  " + range.resource().code() + " low "
+                    + perItem(range.lowMinor()) + ", high " + perItem(range.highMinor()) + " (" + range.samples()
+                    + " samples)", NamedTextColor.GRAY));
+        }
+        return text;
+    }
+
+    private static String perItem(BigDecimal minor) {
+        return minor.movePointLeft(2).setScale(4, RoundingMode.HALF_UP).toPlainString();
     }
 
     static Component report(EconomyFlow flow, int hours) {

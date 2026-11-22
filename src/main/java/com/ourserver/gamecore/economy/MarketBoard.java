@@ -39,8 +39,11 @@ public final class MarketBoard {
                 }
                 long volumeNow = supply.volumeAt(connection, resource, now);
                 long volumeThen = supply.volumeAsOf(connection, resource, dayAgo);
+                // GDD 3.4: "-" until the price has been sampled for a full day.
+                boolean watchedADay = MarketPriceHistory.watchedSince(connection, resource,
+                        dayAgo + MarketPriceHistory.INTERVAL.toMillis());
                 prices.add(new MarketPrice(resource, pricing.priceAt(resource, volumeNow).orElseThrow(),
-                        pricing.priceAt(resource, volumeThen).orElseThrow()));
+                        pricing.priceAt(resource, volumeThen).orElseThrow(), watchedADay));
             }
             return List.copyOf(prices);
         });

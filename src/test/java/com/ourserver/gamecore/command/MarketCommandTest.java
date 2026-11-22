@@ -21,6 +21,16 @@ class MarketCommandTest {
             new MarketPrice(MarketResource.BONE_MEAL, new BigDecimal("4"), new BigDecimal("3.5"));
 
     @Test
+    void anUnknownChangeIsADash() {
+        MarketPrice unknown = new MarketPrice(MarketResource.IRON, new BigDecimal("150"), new BigDecimal("300"), false);
+
+        assertEquals("-", MarketCommand.changeText(unknown));
+        assertEquals(List.of("Server buy prices (coins per item, 24h change)", "- iron: 1.50 -",
+                        "Prices fall as more is sold and recover as sales age past 24 hours."),
+                List.of(PlainTextComponentSerializer.plainText().serialize(MarketCommand.board(List.of(unknown))).split("\n")));
+    }
+
+    @Test
     void changeTextHasASignAndTwoDecimals() {
         assertEquals("-50.00%", MarketCommand.changeText(IRON_DOWN));
         assertEquals("+14.29%", MarketCommand.changeText(BONE_UP));

@@ -26,6 +26,7 @@ public final class EconomyServices {
     private final PricingEngine pricing;
     private final SellService sales;
     private final MarketBoard board;
+    private final MarketPriceHistory priceHistory;
 
     private EconomyServices(DatabaseManager database, Logger logger, WalletService wallets,
                             LoginParticipant loginParticipant, MarketSupply marketSupply, PricingEngine pricing,
@@ -38,6 +39,7 @@ public final class EconomyServices {
         this.pricing = pricing;
         this.sales = new SellService(database, wallets, marketSupply, pricing, clock);
         this.board = new MarketBoard(database, marketSupply, pricing, clock);
+        this.priceHistory = new MarketPriceHistory(database, marketSupply, pricing, clock);
     }
 
     /**
@@ -94,6 +96,11 @@ public final class EconomyServices {
     /** The public price board behind /market. Always the same instance. */
     public MarketBoard marketBoard() {
         return board;
+    }
+
+    /** Price samples per resource (GDD 7.2); GameCore samples every {@link MarketPriceHistory#INTERVAL}. */
+    public MarketPriceHistory priceHistory() {
+        return priceHistory;
     }
 
     /** Creates wallets at login; hand it to the account service. Always the same instance. */

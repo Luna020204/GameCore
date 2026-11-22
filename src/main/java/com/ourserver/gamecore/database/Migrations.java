@@ -234,11 +234,31 @@ public final class Migrations {
                     + " CHECK (typeof(reached_at) = 'integer' AND reached_at >= 0)"
                     + ")");
 
+    /**
+     * GDD 7.2 beta minimum DB {@code market_price_history}: the server's buy price per resource,
+     * sampled every few minutes, with the supply V behind it. Lets admins see how far prices fell
+     * (GDD 9.5) and lets the board show "-" until it has watched a full day (GDD 3.4). The price is
+     * exact decimal text in minor units, like the price function returns it. Old rows may be deleted.
+     */
+    static final Migration V9_MARKET_PRICE_HISTORY = Migration.ofStatements(9, "Create market price history",
+            "CREATE TABLE market_price_history ("
+                    + " resource TEXT NOT NULL,"
+                    + " recorded_at INTEGER NOT NULL,"
+                    + " price_minor TEXT NOT NULL,"
+                    + " volume INTEGER NOT NULL,"
+                    + " PRIMARY KEY (resource, recorded_at),"
+                    + " CHECK (typeof(resource) = 'text' AND length(resource) BETWEEN 1 AND 32"
+                    + " AND resource NOT GLOB '*[^a-z_]*'),"
+                    + " CHECK (typeof(recorded_at) = 'integer' AND recorded_at >= 0),"
+                    + " CHECK (typeof(price_minor) = 'text' AND length(price_minor) BETWEEN 1 AND 64),"
+                    + " CHECK (typeof(volume) = 'integer' AND volume >= 0)"
+                    + ")");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
         return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
-                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES);
+                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES, V9_MARKET_PRICE_HISTORY);
     }
 }

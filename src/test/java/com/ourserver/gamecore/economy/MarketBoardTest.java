@@ -42,6 +42,8 @@ class MarketBoardTest {
         db = EconomyTestDatabase.open(tempDir);
         db.addPlayer(SELLER);
         db.exec("INSERT INTO wallets VALUES ('" + SELLER + "', 0, 1, 1)");
+        // The board has watched iron for longer than a day, so its 24-hour change is known.
+        sample(NOW - 30 * HOUR);
     }
 
     @AfterEach
@@ -102,6 +104,53 @@ class MarketBoardTest {
     }
 
     @Test
+    void theChangeIsUnknownUntilADayOfPricesWasSampled() throws Exception {
+        db.exec("DELETE FROM market_price_history");
+        sell(100_000, NOW - HOUR);
+        MarketBoard board = board(Map.of(MarketResource.IRON, IRON));
+
+        MarketPrice fresh = await(board.prices()).getFirst();
+        sample(NOW - 24 * HOUR + MarketPriceHistory.INTERVAL.toMillis() + 1);
+        MarketPrice almost = await(board.prices()).getFirst();
+        sample(NOW - 24 * HOUR + MarketPriceHistory.INTERVAL.toMillis());
+        MarketPrice aDay = await(board.prices()).getFirst();
+
+        assertEquals(MarketPrice.Trend.UNKNOWN, fresh.trend());
+        assertEquals(0, fresh.priceNow().compareTo(new BigDecimal("150")), "the price itself is still shown");
+        assertEquals(MarketPrice.Trend.UNKNOWN, almost.trend());
+        assertEquals(MarketPrice.Trend.DOWN, aDay.trend());
+    }
+
+    @Test
+    void sampledPricesAreWrittenPrunedAndRanged() throws Exception {
+        db.exec("DELETE FROM market_price_history");
+        sample(NOW - 31L * 24 * HOUR);
+        sell(100_000, NOW - HOUR);
+        Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
+        MarketSupply supply = new MarketSupply(db.database, repository, clock);
+        MarketPriceHistory history = new MarketPriceHistory(db.database, supply,
+                new PricingEngine(new MarketSettings(Map.of(MarketResource.IRON, IRON))), clock);
+
+        assertEquals(1, await(history.recordNow()));
+        assertEquals(0, await(history.recordNow()), "one sample per resource and moment");
+
+        assertEquals(List.of("iron|" + NOW + "|150|100000"), db.queryStrings(
+                "SELECT resource || '|' || recorded_at || '|' || price_minor || '|' || volume FROM market_price_history"));
+        sample(NOW - HOUR);
+        assertEquals(List.of(new MarketPriceHistory.PriceRange(MarketResource.IRON, new BigDecimal("150"),
+                new BigDecimal("300"), 2)), await(history.ranges(NOW - 2 * HOUR)));
+    }
+
+    @Test
+    void anUnknownChangeIsShownAsADash() {
+        MarketPrice unknown = new MarketPrice(MarketResource.IRON, new BigDecimal("150"), new BigDecimal("300"), false);
+
+        assertEquals(MarketPrice.Trend.UNKNOWN, unknown.trend());
+        assertEquals(MarketPrice.Trend.DOWN, new MarketPrice(MarketResource.IRON, new BigDecimal("150"),
+                new BigDecimal("300")).trend());
+    }
+
+    @Test
     void priceLinesFormatAndValidate() {
         MarketPrice cheap = new MarketPrice(MarketResource.BONE_MEAL, new BigDecimal("3.9937"), new BigDecimal("4"));
 
@@ -128,6 +177,10 @@ class MarketBoardTest {
         Clock clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC);
         MarketSupply supply = new MarketSupply(db.database, repository, clock);
         return new MarketBoard(db.database, supply, new PricingEngine(new MarketSettings(curves)), clock);
+    }
+
+    private void sample(long at) throws Exception {
+        db.exec("INSERT INTO market_price_history VALUES ('iron', " + at + ", '300', 0)");
     }
 
     private void sell(long raw, long at) throws Exception {
