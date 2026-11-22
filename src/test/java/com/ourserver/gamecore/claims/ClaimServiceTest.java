@@ -92,8 +92,10 @@ class ClaimServiceTest {
 
         assertTrue(await(service(expiry.minusMillis(1)).claimAt(WORLD, 1, 1)).isPresent());
         assertTrue(await(service(expiry).claimAt(WORLD, 1, 1)).isEmpty(), "protection ends at the moment of expiry");
-        // The 30-minute lockout after an expiry is GC-106; until then a new claim is allowed at once.
-        created(service(expiry).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        // GC-106: the ground is locked for 30 minutes after the expiry, then free for anyone.
+        assertRejected(ClaimService.Rejection.LOCKED_OUT,
+                service(expiry).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        created(service(expiry.plus(ClaimService.LOCKOUT)).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
     }
 
     @Test

@@ -49,7 +49,7 @@ class ClaimsMigrationTest {
         assertEquals(ClaimArea.MAX_COORDINATE, Migrations.MAX_CLAIM_COORDINATE);
 
         await(new MigrationRunner(production.subList(0, 3), Clock.systemUTC(), LOGGER).migrate(database));
-        assertEquals(new MigrationResult(3, 5, List.of(4, 5)),
+        assertEquals(new MigrationResult(3, 6, List.of(4, 5, 6)),
                 await(new MigrationRunner(production, Clock.systemUTC(), LOGGER).migrate(database)));
     }
 

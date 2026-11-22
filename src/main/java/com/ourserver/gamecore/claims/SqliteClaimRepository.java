@@ -32,6 +32,17 @@ final class SqliteClaimRepository implements ClaimRepository {
 
     private static final String REMOVE_MEMBER = "DELETE FROM claim_members WHERE claim_id = ? AND player_uuid = ?";
 
+    private static final String EXTEND =
+            "UPDATE claims SET expires_at = ? WHERE claim_id = ? AND created_at <= ? AND expires_at > ?";
+
+    private static final String STARTER_USED = "SELECT 1 FROM starter_vouchers WHERE player_uuid = ?";
+
+    private static final String USE_STARTER = "INSERT INTO starter_vouchers (player_uuid, claim_id, used_at) VALUES (?, ?, ?)";
+
+    private static final String RECENTLY_EXPIRED_OVERLAPPING = COLUMNS
+            + " WHERE world_uuid = ? AND min_x <= ? AND max_x >= ? AND min_z <= ? AND max_z >= ?"
+            + " AND expires_at > ? AND expires_at <= ? ORDER BY expires_at DESC";
+
     private static final String PLAYER_EXISTS = "SELECT 1 FROM players WHERE player_uuid = ?";
 
     private static final String BY_OWNER = COLUMNS + " WHERE owner_uuid = ? ORDER BY created_at DESC";
@@ -124,6 +135,53 @@ final class SqliteClaimRepository implements ClaimRepository {
             statement.setString(1, claimId.toString());
             statement.setString(2, player.toString());
             return statement.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public boolean extendExpiry(Connection connection, UUID claimId, long newExpiresAt, long now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(EXTEND)) {
+            statement.setLong(1, newExpiresAt);
+            statement.setString(2, claimId.toString());
+            statement.setLong(3, now);
+            statement.setLong(4, now);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public boolean starterUsed(Connection connection, UUID player) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(STARTER_USED)) {
+            statement.setString(1, player.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    @Override
+    public void useStarter(Connection connection, UUID player, UUID claimId, long now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(USE_STARTER)) {
+            statement.setString(1, player.toString());
+            statement.setString(2, claimId.toString());
+            statement.setLong(3, now);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<Claim> findRecentlyExpiredOverlapping(Connection connection, ClaimArea area, long sinceExclusive, long now)
+            throws SQLException {
+        Objects.requireNonNull(area, "area");
+        try (PreparedStatement statement = connection.prepareStatement(RECENTLY_EXPIRED_OVERLAPPING)) {
+            statement.setString(1, area.world().toString());
+            statement.setInt(2, area.maxX());
+            statement.setInt(3, area.minX());
+            statement.setInt(4, area.maxZ());
+            statement.setInt(5, area.minZ());
+            statement.setLong(6, sinceExclusive);
+            statement.setLong(7, now);
+            return read(statement);
         }
     }
 
