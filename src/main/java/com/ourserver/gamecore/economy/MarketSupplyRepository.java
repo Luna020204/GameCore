@@ -17,4 +17,8 @@ interface MarketSupplyRepository {
 
     /** Raw items of {@code resource} sold strictly after {@code sinceExclusive} (epoch ms). */
     long volumeSince(Connection connection, MarketResource resource, long sinceExclusive) throws SQLException;
+
+    /** Raw items of {@code resource} sold after {@code fromExclusive} and at or before {@code toInclusive}. */
+    long volumeBetween(Connection connection, MarketResource resource, long fromExclusive, long toInclusive)
+            throws SQLException;
 }
