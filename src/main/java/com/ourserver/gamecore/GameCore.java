@@ -39,6 +39,8 @@ import com.ourserver.gamecore.playtest.PlaytestLog;
 import com.ourserver.gamecore.preflight.PreflightCommand;
 import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.report.LedgerAuditCommand;
+import com.ourserver.gamecore.rtp.RtpCommand;
+import com.ourserver.gamecore.rtp.RtpSettings;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
@@ -187,6 +189,10 @@ public final class GameCore extends JavaPlugin {
                 DatabaseBackups.folderFor(services.database().file()), itemTestCommands);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> preflight.register(event.registrar()));
         preflight.checkAfterStartup();
+
+        RtpCommand rtp = new RtpCommand(this, services.claims().index(), RtpSettings.parse(getConfig()::get));
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> rtp.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(rtp, this);
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
