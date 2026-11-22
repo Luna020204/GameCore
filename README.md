@@ -267,6 +267,18 @@ OP(`gamecore.admin`)용입니다(GDD 3.4 "관리자만 신규 화폐 발행/회�
 - **`/gcperf [분]`:** OP(`gamecore.admin`)용. 메모리에 있는 최근 기록(기본 10분, 최대 60분)을 최신순으로 보여 줍니다. 맨 위는 진행 중인 1분이라 TPS를 `-`로 표시합니다.
 - 오래된 설정 파일에 `performance` 절이 없어도 기본값 1000으로 시작합니다.
 
+## 베타 설정 점검 (`/gccheck`)
+
+플레이테스트 전에 서버 설정이 베타 규칙과 맞는지 확인합니다(GDD 10.1 Go 조건, 2.2 PvP·사망 규칙, 3.1 서버 매입). 서버가 켜지면 한 번 자동으로 점검해서 문제를 WARNING으로 남기고, OP(`gamecore.admin`)는 `/gccheck`로 전체 결과를 볼 수 있습니다. 읽기만 합니다.
+
+| 항목 | 경고 조건 |
+|---|---|
+| market | 철·금·본밀 중 `market.resources`에 가격 곡선이 없는 자원(그 자원은 `/sell`과 터미널이 사지 않음) |
+| auto-sell | `/gcadmin autosell stop`으로 멈춰 있음 |
+| backups | 정기 백업이 꺼져 있거나, 가장 최근 정기 사본이 간격의 2배보다 오래됨 |
+| debug | `debug.item-test-commands`가 켜져 있음 |
+| rules | 월드의 `keepInventory`가 켜져 있거나 PvP가 꺼져 있음 |
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
@@ -283,6 +295,7 @@ OP(`gamecore.admin`)용입니다(GDD 3.4 "관리자만 신규 화폐 발행/회�
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
 | `performance` | 틱 시간·멈춤 기록(`/gcperf`) |
+| `preflight` | 베타 설정 점검(`/gccheck`) |
 | `report` | 관리자용 경제 흐름 리포트(`/gcecon`) |
 | `industry` | 고급 산업 장치(첫 베타 제외) |
 

@@ -34,14 +34,17 @@ import com.ourserver.gamecore.performance.TickMonitor;
 import com.ourserver.gamecore.playtest.PlaytestCommand;
 import com.ourserver.gamecore.playtest.PlaytestListener;
 import com.ourserver.gamecore.playtest.PlaytestLog;
+import com.ourserver.gamecore.preflight.PreflightCommand;
 import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.logging.Level;
 
 public final class GameCore extends JavaPlugin {
@@ -165,6 +168,13 @@ public final class GameCore extends JavaPlugin {
         } else {
             getLogger().warning("Scheduled database backups are off (database.backup.interval-minutes: 0)");
         }
+
+        // GDD 10.1: warn in the log when the server is not set up for the beta; /gccheck shows it all.
+        PreflightCommand preflight = new PreflightCommand(this, services.marketSettings(), services.autoSell(),
+                backupSettings.scheduled() ? Optional.of(Duration.ofMinutes(backupSettings.intervalMinutes())) : Optional.empty(),
+                DatabaseBackups.folderFor(services.database().file()), itemTestCommands);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> preflight.register(event.registrar()));
+        preflight.checkAfterStartup();
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
