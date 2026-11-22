@@ -27,3 +27,6 @@ permissions:
   gamecore.guide:
     description: Allows reading /guide, which explains how the server works
     default: true
+  gamecore.rtp:
+    description: Allows /rtp, a random teleport into the wild
+    default: true
