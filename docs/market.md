@@ -19,7 +19,8 @@
 | `command.SellableItems` | 어떤 아이템을 사는지, 원본 몇 개인지 |
 | `command.SellCommand` | `/sell hand`, `/sell inventory`, `/sell preview` |
 | `MarketBoard`, `MarketPrice` | `/market`의 공개 시세: 현재가, 추세, 24시간 변화율 |
-| `command.MarketCommand` | `/market` |
+| `command.MarketCommand` | `/market`, `/market text` |
+| `command.MarketMenu` | `/market`의 읽기 전용 상자 화면(GDD 3.4 제안), 열려 있는 동안 5분마다 갱신 |
 
 `EconomyServices.marketSupply()`, `pricing()`, `sales()`, `marketBoard()`로 받습니다.
 
@@ -168,6 +169,15 @@ Server buy prices (coins per item, 24h change)
 - **숨기는 것:** V, T, B, L, H는 어디에도 표시하지 않습니다.
 - **읽기 전용:** DB를 읽기만 하므로 시세를 봐도 시장은 바뀌지 않습니다. 플레이어마다 한 번에 하나만 조회합니다.
 - 가격이 설정된 자원만 나옵니다. 하나도 없으면 "The server is not buying anything right now."
+
+### 상자 화면 (GDD 3.4 제안)
+
+- **플레이어**가 `/market`을 치면 9칸짜리 상자 화면 "Server buy prices"가 열립니다. 자원마다 아이콘(철 주괴, 금 주괴, 뼛가루) 하나가 있고, 설명 줄에 `Price: 1.50 coins per item`, `24h: ▼ -50.00%`가 나옵니다. 숨기는 값은 위와 같습니다.
+- **읽기 전용:** 화면 안의 클릭과 드래그는 모두 취소됩니다(LOWEST 단계). 아이템을 꺼내거나 넣을 수 없습니다.
+- **갱신:** 열려 있는 동안 5분(6,000틱)마다 다시 조회해 바꿉니다. 닫으면 갱신을 멈춥니다. 조회에 실패하면 경고 로그만 남기고 이전 값을 둡니다.
+- **글로 보기:** `/market text`는 위의 채팅 형식으로 보여 줍니다. 콘솔은 항상 채팅 형식입니다.
+- 화면은 `InventoryHolder`(`MarketMenu.View`)로 구별해서, 다른 상자 이벤트에는 영향이 없습니다.
+- 테스트: `MarketMenuTest`(설명 줄의 가격·화살표·변화율, 판매량 숨김, 자원별 아이콘, 칸 수·갱신 주기)
 
 ## `market_sales` 테이블 (V3)
 

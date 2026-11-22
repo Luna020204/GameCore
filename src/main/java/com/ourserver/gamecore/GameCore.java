@@ -113,6 +113,7 @@ public final class GameCore extends JavaPlugin {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> admin.register(event.registrar()));
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(market.menuListener(), this);
         ClaimCommand claim = new ClaimCommand(services.claims(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
         getServer().getPluginManager().registerEvents(claim, this);
