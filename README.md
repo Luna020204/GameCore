@@ -227,6 +227,14 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 OP(`gamecore.admin`)용입니다. `/gcadmin status`로 서버 상태, `/gcadmin autosell stop|resume`으로 Auto-Sell Terminal 긴급 중단·재개(재시작해도 유지), `/gcadmin wallet grant|take <플레이어> <금액>`·`wallet reset <플레이어>`로 테스터 지갑을 조정하고, `/gcadmin tx <거래 ID>`로 원장 항목을, `/gcadmin log`로 관리자 기록을 봅니다. 관리자의 지갑 변경은 `admin.*` 사유와 `admin_events` 테이블로 실제 경제와 구분해 기록합니다. 자세한 내용은 [docs/admin.md](docs/admin.md)에 있습니다.
 
+## 경제 흐름 리포트 (`/gcecon`)
+
+OP(`gamecore.admin`)용입니다(GDD 3.4 "관리자만 신규 화폐 발행/회수를 볼 수 있도록", GDD 1 "Claim 유지 비용은 신규 플레이어가 감당할 수 있는가"). `/gcecon [시간]`(기본 24, 최대 720)은 그 기간의 원장을 읽기만 합니다.
+
+- **발행(MINT)·회수(SINK)·이동(TRANSFER):** 사유별 합계와 건수를 보여 줍니다. `admin.*` 사유는 표시만 하고 "플레이로 생긴 돈"의 합계와 순증감에서는 뺍니다. 관리자 조정 순증감은 따로 보여 줍니다.
+- **플레이어별:** 서버 판매 수입(`market.sell`, `terminal.sell`)과 Claim 지출(`claim.purchase`, `claim.renewal`), 그리고 수입이 지출의 몇 배인지 보여 줍니다. 합계가 큰 순으로 최대 10명입니다. 이름은 `players` 테이블의 마지막 이름입니다.
+- 실패한 거래는 원장에 남지 않으므로 이 리포트에 나오지 않습니다.
+
 ## 패키지 구조
 
 소스는 `src/main/java/com/ourserver/gamecore/` 아래에 있습니다. 기능마다 하위 패키지를 따로 두어 서로 같은 파일을 덜 수정하도록 합니다.
@@ -241,6 +249,7 @@ OP(`gamecore.admin`)용입니다. `/gcadmin status`로 서버 상태, `/gcadmin 
 | `command` | 플레이어 명령어 |
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
+| `report` | 관리자용 경제 흐름 리포트(`/gcecon`) |
 | `industry` | 고급 산업 장치(첫 베타 제외) |
 
 `GameCore`가 `JavaPlugin` 진입점이고, 플러그인 정보는 `src/main/resources/plugin.yml`에 있습니다. `${version}`은 빌드할 때 `gradle.properties`의 값으로 채워집니다.
