@@ -10,7 +10,8 @@
 | `Claim` | 저장된 Claim: ID, 소유자, 영역, 생성·만료 시각 |
 | `ClaimRepository`, `SqliteClaimRepository` | `claims` 테이블 (패키지 내부) |
 | `ClaimService` | 생성(겹침 검사), 좌표의 활성 Claim 조회, 소유자의 Claim 목록 |
-| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `list`, `trust`, `untrust`, `admin create` |
+| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `show`, `list`, `trust`, `untrust`, `admin create` |
+| `ClaimOutline` | 선택 영역·Claim 경계를 그 플레이어에게만 파티클로 10초 동안 표시 |
 | `ClaimRole`, `ActiveClaim` | 역할(Owner/Manager/Member/Visitor)과 Claim+멤버 스냅샷 |
 | `ClaimIndex` | 메모리 Claim 색인. 블록 이벤트가 DB를 기다리지 않게 함 |
 | `ClaimAction`, `ClaimPolicies` | GC-003 권한 서비스용 행동과 정책 |
@@ -142,7 +143,8 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 
 | 명령 | 동작 |
 |---|---|
-| `/claim pos1`, `/claim pos2` | 서 있는 블록을 모서리 1·2로 표시. 둘 다 같은 월드에 있으면 크기와 면적을 보여 줌. 접속을 끊으면 지워짐 |
+| `/claim pos1`, `/claim pos2` | 서 있는 블록을 모서리 1·2로 표시. 둘 다 같은 월드에 있으면 크기와 면적을 보여 주고, **선택 영역 경계를 노란 파티클로 10초 동안** 보여 줌. 접속을 끊으면 지워짐 |
+| `/claim show` | 서 있는 땅의 활성 Claim 경계를 10초 동안 파티클로 보여 줌. 역할이 있으면 초록, 없으면 빨강. 경계 위치만 보이고 소유자·만료 시각은 보이지 않음 |
 | `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim. 소유자·Manager·Member·관리자(`gamecore.admin`)에게는 소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버를 보여 줍니다. **그 밖의 플레이어에게는 "보호 중"이라는 사실만** 보여 줍니다(GDD 1.3: 만료 시각을 알면 약탈 시점을 잴 수 있음) |
 | `/claim list` | 내 활성 Claim 목록 |
 | `/claim trust <플레이어> manager\|member` | 소유자만. 서 있는 Claim에서 역할 부여·변경 |
@@ -188,3 +190,4 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 - `ClaimPurchaseTest`: GDD 가격 예시, 구매 시 차감과 생성이 함께, 잔액 부족 시 아무것도 안 바뀜, 규칙 거절 시 차감 없음, 현재 만료 시각부터 갱신, 소유자만·활성만 갱신
 - `ClaimProtectionTest`: 역할별 판정(GC-003 실제 레지스트리), Claim 밖·만료 Claim 허용, 거부 이유, 다른 대상 타입 거부, 행동 ID, 색인(청크 경계·음수 좌표·다른 월드·만료·교체·재로드)
 - `ClaimServiceTest` 추가: 생성 즉시 색인 반영, 소유자만 역할 변경과 색인 갱신, 재시작 후 멤버 포함 색인 재구성, 만료 Claim은 색인에 안 올림
+- `ClaimOutlineTest`: 블록 바깥 모서리에 블록마다 한 점, 1블록 Claim의 네 모서리, 큰 Claim은 점 400개 이하로 줄이고 모서리 유지, 플레이어에게서 96블록 넘게 떨어진 변은 그리지 않음

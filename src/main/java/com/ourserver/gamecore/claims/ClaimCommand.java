@@ -72,10 +72,12 @@ public final class ClaimCommand implements Listener {
     private final ClaimService claims;
     private final Plugin plugin;
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
+    private final ClaimOutline outline;
 
     public ClaimCommand(ClaimService claims, Plugin plugin) {
         this.claims = Objects.requireNonNull(claims, "claims");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.outline = new ClaimOutline(plugin);
     }
 
     public void register(Commands registrar) {
@@ -89,6 +91,7 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("pos1").executes(context -> withPlayer(context, player -> mark(player, true))))
                 .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
+                .then(Commands.literal("show").executes(context -> withPlayer(context, this::show)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
                 .then(Commands.literal("starter")
                         .executes(context -> withPlayer(context, player -> starter(player, false)))
@@ -162,6 +165,26 @@ public final class ClaimCommand implements Listener {
                 Placeholder.unparsed("w", area == null ? "" : Long.toString(area.width())),
                 Placeholder.unparsed("l", area == null ? "" : Long.toString(area.length())),
                 Placeholder.unparsed("a", area == null ? "" : Long.toString(area.area())))));
+        if (area != null) {
+            outline.show(player, area, ClaimOutline.Kind.SELECTION);
+        }
+    }
+
+    // Outlines the active claim the player stands in: green if they have a role in it, red if not.
+    private void show(Player player) {
+        Location here = player.getLocation();
+        UUID id = player.getUniqueId();
+        java.util.Optional<ActiveClaim> active = claims.index().at(here.getWorld().getUID(), here.getBlockX(),
+                here.getBlockZ(), System.currentTimeMillis());
+        if (active.isEmpty()) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<gray>This land is not claimed."));
+            return;
+        }
+        boolean own = active.get().roleOf(id) != ClaimRole.VISITOR;
+        outline.show(player, active.get().claim().area(), own ? ClaimOutline.Kind.OWN_CLAIM : ClaimOutline.Kind.OTHER_CLAIM);
+        player.sendMessage(MINI_MESSAGE.deserialize(own
+                ? "<green>Showing this claim's edge for 10 seconds."
+                : "<red>Showing the edge of this claim for 10 seconds."));
     }
 
     private void info(Player player) {
@@ -420,6 +443,7 @@ public final class ClaimCommand implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         selections.remove(event.getPlayer().getUniqueId());
+        outline.hide(event.getPlayer().getUniqueId());
     }
 
     /** One corner of a selection. */
