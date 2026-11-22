@@ -216,7 +216,7 @@ public final class AdminCommand {
         String action = grant ? "wallet.grant" : "wallet.take";
         String detail = (grant ? "granted " : "took ") + amount.format() + " " + (grant ? "to " : "from ")
                 + shown + " (" + id + "), tx " + tx.value();
-        whenDone(sender, change.thenCompose(result -> logIfApplied(sender, result, action, detail)),
+        whenDone(sender, afterDatabase(change, result -> logIfApplied(sender, result, action, detail)),
                 result -> walletReply(result, shown, grant ? "Granted <amount> to <name>." : "Took <amount> from <name>."));
         return Command.SINGLE_SUCCESS;
     }
@@ -229,7 +229,7 @@ public final class AdminCommand {
         }
         UUID id = target.getUniqueId();
         String shown = target.getName() == null ? name : target.getName();
-        CompletableFuture<WalletResult> change = wallets.wallet(id).thenCompose(wallet -> {
+        CompletableFuture<WalletResult> change = afterDatabase(wallets.wallet(id), wallet -> {
             if (wallet.isEmpty()) {
                 return CompletableFuture.completedFuture((WalletResult) null);
             }
@@ -239,7 +239,7 @@ public final class AdminCommand {
             }
             // If someone pays in between, the sink is for the balance read here; run reset again.
             TransactionId tx = adminTransaction();
-            return wallets.sink(tx, id, balance, RESET).thenCompose(result -> logIfApplied(sender, result,
+            return afterDatabase(wallets.sink(tx, id, balance, RESET), result -> logIfApplied(sender, result,
                     "wallet.reset", "reset " + shown + " (" + id + ") from " + balance.format() + ", tx " + tx.value()));
         });
         whenDone(sender, change, result -> result == null
@@ -340,7 +340,7 @@ public final class AdminCommand {
         long newExpiry = now + seconds * 1000L;
         String detail = "claim " + claim.claimId() + " of " + claim.owner() + " expiry "
                 + Instant.ofEpochMilli(claim.expiresAt()) + " -> " + Instant.ofEpochMilli(newExpiry) + " (test)";
-        whenDone(sender, claims.adminSetExpiry(claim.claimId(), newExpiry).thenCompose(moved -> {
+        whenDone(sender, afterDatabase(claims.adminSetExpiry(claim.claimId(), newExpiry), moved -> {
             if (moved.isEmpty()) {
                 return CompletableFuture.completedFuture(moved);
             }
@@ -353,6 +353,17 @@ public final class AdminCommand {
                 Placeholder.unparsed("at", Instant.ofEpochMilli(newExpiry).toString()),
                 Placeholder.unparsed("s", Integer.toString(seconds))));
         return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * Runs {@code next} once {@code work} is done, off the database thread. Database futures
+     * complete on the database thread, and the database refuses work submitted from there
+     * ("Already on the database thread"), so a plain {@code thenCompose} that writes the admin
+     * event, or reads before a write, failed after the change itself had already been made.
+     */
+    static <T, U> CompletableFuture<U> afterDatabase(CompletableFuture<T> work,
+                                                    Function<? super T, ? extends CompletableFuture<U>> next) {
+        return work.thenComposeAsync(next);
     }
 
     private CompletableFuture<WalletResult> logIfApplied(CommandSender sender, WalletResult result, String action,

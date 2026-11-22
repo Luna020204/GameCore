@@ -59,13 +59,13 @@ GDD는 관리자가 테스트를 위해 넣은 돈을 실제 경제 거래와 �
 ## 테스트
 
 - **JUnit:** `AdminAuditTest`(기록·순서·재시작 유지·수정 거부), `AdminCommandTest`(거래 ID 형식, 사유, 거절 메시지, 스위치, 가격 표시), `ClaimExpiryTest`(관리자 만료 이동 뒤 보호 해제와 잠금, 과거 시각·비활성 Claim 거부)
-- **실제 서버:** Paper 26.3에서 1~10번은 MS-87 때 통과했습니다. 11~15번(이번에 추가한 명령)은 아래처럼 일부만 확인했습니다. 콘솔에서 `/gcadmin market`이 `iron V=0 T=100000 B=1.5000 L=0.1500 H=3.0000 now=3.0000`을 보여 주었고, 콘솔에서 `terminal`·`claim expire-in`은 게임 안에서 쓰라는 안내로 거절됐습니다. 플레이어가 필요한 부분은 아직입니다.
+- **실제 서버:** Paper 26.3에서 1~10번은 MS-87 때 통과로 기록했지만, 2026-11-22 봇 테스트(Mineflayer, 로컬 테스트 서버)에서 3번 `wallet grant`·`take`가 지갑은 바꾼 뒤 "That did not work"로 끝나고 `admin_events`에 기록되지 않는 버그가 드러났습니다(DB 스레드에서 감사 기록을 다시 제출함, MS-102). 13번 `claim expire-in`도 같은 원인이었습니다. 고친 뒤 같은 봇 테스트에서 3번과 11~15번이 모두 통과했습니다.
 
 | # | 시나리오 | 기대 결과 | 결과 |
 |---|---|---|---|
 | 1 | 서버 시작 | V7 `admin_events` 적용, 오류 없음 | ✅ |
 | 2 | `/gcadmin status` | 스키마 7, DB ok, TPS, 접속자, Auto-sell running | ✅ |
-| 3 | `/gcadmin wallet grant <나> 100` → `/balance` | 100 coin 증가, `/gcadmin log`에 `wallet.grant` | ✅ |
+| 3 | `/gcadmin wallet grant <나> 100` → `/balance` | 100 coin 증가, `/gcadmin log`에 `wallet.grant` | ✅ (MS-102 수정 후, 봇) |
 | 4 | `/gcadmin wallet take <나> 30`, 잔액보다 많이 take | 30 감소 / 거절 메시지, 잔액 그대로 | ✅ |
 | 5 | `/gcadmin wallet reset <나>` | 잔액 0, `wallet.reset` 기록 | ✅ |
 | 6 | 3번 응답의 거래 ID로 `/gcadmin tx admin:…` | 유형 MINT, 사유 `admin.grant` | ✅ |
@@ -73,8 +73,8 @@ GDD는 관리자가 테스트를 위해 넣은 돈을 실제 경제 거래와 �
 | 8 | 7번 상태로 서버 재시작 → `/gcadmin status` | 여전히 STOPPED, 시작 로그 경고 | ✅ |
 | 9 | `/gcadmin autosell resume` → 다음 주기 | 판매됨 | ✅ |
 | 10 | 일반 플레이어(OP 아님)로 `/gcadmin` | 명령이 보이지 않음 | ✅ |
-| 11 | `/gcadmin market` | iron·gold·bone_meal의 V, T·B·L·H, 지금 가격. `/sell` 후 다시 보면 V 증가·가격 하락 | 표시 ✅, `/sell` 후 변화는 아직 |
-| 12 | 재고를 넣은 터미널을 보며 `/gcadmin terminal` | 소유자(online), 수령자, 재고 목록, Claim 상태 | 아직 |
-| 13 | 내 Claim 안에서 `/gcadmin claim expire-in 120` | 응답과 `/gcadmin log`에 `claim.expiry`, 24시간 이내라 만료 경고 | 아직 |
-| 14 | 13번 후 2분 대기 | 보호 해제(다른 계정이 블록 부술 수 있음), 30분 재Claim 잠금 | 아직 |
-| 15 | Claim 밖에서 `/gcadmin claim expire-in 60` | "not standing in an active claim" | 아직 |
+| 11 | `/gcadmin market` | iron·gold·bone_meal의 V, T·B·L·H, 지금 가격. `/sell` 후 다시 보면 V 증가·가격 하락 | ✅ (봇: V 0 → 64) |
+| 12 | 재고를 넣은 터미널을 보며 `/gcadmin terminal` | 소유자(online), 수령자, 재고 목록, Claim 상태 | ✅ (봇) |
+| 13 | 내 Claim 안에서 `/gcadmin claim expire-in 120` | 응답과 `/gcadmin log`에 `claim.expiry`, 24시간 이내라 만료 경고 | ✅ (봇) |
+| 14 | 13번 후 2분 대기 | 보호 해제(다른 계정이 블록 부술 수 있음), 30분 재Claim 잠금 | ✅ (봇) |
+| 15 | Claim 밖에서 `/gcadmin claim expire-in 60` | "not standing in an active claim" | ✅ (봇) |
