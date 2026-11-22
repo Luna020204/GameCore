@@ -418,6 +418,11 @@ public final class DatabaseManager implements AutoCloseable {
     }
 
     /** Returns true if the current thread is the database thread. */
+    /** The database file. */
+    public Path file() {
+        return file;
+    }
+
     public boolean isDatabaseThread() {
         return Thread.currentThread() == databaseThread;
     }

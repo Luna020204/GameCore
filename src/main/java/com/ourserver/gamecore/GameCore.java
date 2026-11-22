@@ -5,6 +5,7 @@ import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
 import com.ourserver.gamecore.claims.ClaimProtectionListener;
+import com.ourserver.gamecore.command.BackupCommand;
 import com.ourserver.gamecore.command.BalanceCommand;
 import com.ourserver.gamecore.command.MarketCommand;
 import com.ourserver.gamecore.command.SellCommand;
@@ -17,6 +18,8 @@ import com.ourserver.gamecore.common.item.TestCustomItems;
 import com.ourserver.gamecore.compression.CompressionItems;
 import com.ourserver.gamecore.compression.CompressionModule;
 import com.ourserver.gamecore.compression.CompressionRegistry;
+import com.ourserver.gamecore.database.BackupSettings;
+import com.ourserver.gamecore.database.DatabaseBackups;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.guide.GuideCommand;
@@ -150,6 +153,18 @@ public final class GameCore extends JavaPlugin {
         PlaytestCommand playtestCommand = new PlaytestCommand(playtest, this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> playtestCommand.register(event.registrar()));
+
+        // GDD 10.3: scheduled database copies, and /gcbackup for one now.
+        BackupSettings backupSettings = BackupSettings.parse(getConfig().get("database.backup.interval-minutes"),
+                getConfig().get("database.backup.keep"));
+        BackupCommand backup = new BackupCommand(
+                new DatabaseBackups(services.database(), backupSettings.keep(), Clock.systemUTC(), getLogger()), this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> backup.register(event.registrar()));
+        if (backupSettings.scheduled()) {
+            backup.schedule(backupSettings.intervalMinutes());
+        } else {
+            getLogger().warning("Scheduled database backups are off (database.backup.interval-minutes: 0)");
+        }
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);

@@ -18,6 +18,15 @@ database:
   # Seconds allowed on shutdown to finish queued database work and close the file (1-60).
   shutdown-timeout-seconds: 10
 
+  # Copies of the database in plugins/GameCore/backups/ (docs/database.md, "백업과 복구").
+  # A copy is also made, and never deleted automatically, before a migration changes an
+  # existing database.
+  backup:
+    # Minutes between scheduled copies (0-1440). 0 turns scheduled copies off.
+    interval-minutes: 60
+    # Scheduled copies kept (1-1000); older ones are deleted.
+    keep: 24
+
 identity:
   # Seconds a joining player waits for their account to be recorded before being refused (1-30).
   # The player is also refused at once if the database is failed, shutting down, or already busy

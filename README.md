@@ -141,6 +141,8 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | `database.file` | `gamecore.db` | 플러그인 폴더 안의 상대 경로 | DB 파일 |
 | `database.startup-timeout-seconds` | `30` | 정수 1~300 | DB 열기와 마이그레이션 전체에 주는 시간 |
 | `database.shutdown-timeout-seconds` | `10` | 정수 1~60 | 종료 시 남은 DB 작업을 끝내고 파일을 닫는 시간 |
+| `database.backup.interval-minutes` | `60` | 정수 0~1440 | 정기 백업 간격(분). 0이면 끔 |
+| `database.backup.keep` | `24` | 정수 1~1000 | 남길 정기 백업 개수 |
 
 값이 없거나, 정수가 아니거나, 범위를 벗어나면 GameCore는 `Invalid settings in config.yml: ...` 오류를 남기고 비활성화됩니다. 이 경우 DB 파일은 열지 않습니다.
 
@@ -159,6 +161,16 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 ### 백업
 
+GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(서버가 켜져 있어도 안전).
+
+- **정기:** 60분마다 `gamecore-<UTC 시각>.db`. 최신 24개만 남습니다.
+- **마이그레이션 전:** 플러그인 업데이트로 DB 스키마가 바뀌기 직전 `premigration-v<버전>-<UTC 시각>.db`. 자동으로 지우지 않습니다.
+- **지금 하나:** OP가 `/gcbackup`.
+
+사본은 만든 직후 무결성 검사(`quick_check`)를 통과한 것만 남습니다. 서버 밖에도 보관하려면 이 폴더의 파일을 복사하면 됩니다. 자세한 내용은 [docs/database.md](docs/database.md#백업과-복구-gdd-101-103)를 봅니다.
+
+서버를 끈 상태에서 직접 복사할 수도 있습니다:
+
 1. 서버 콘솔에서 `stop`으로 **정상 종료**합니다. 로그에 `Closed SQLite database ...`가 있는지 확인합니다.
 2. `plugins/GameCore/` 폴더에서 `gamecore.db`와, 남아 있다면 `gamecore.db-wal`, `gamecore.db-shm`을 **함께** 복사합니다. 정상 종료 후에는 `.db` 파일만 있는 경우가 많습니다.
 3. 백업 파일 이름에 날짜를 붙여 서버 밖에 보관합니다.
@@ -169,7 +181,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 1. 서버를 정상 종료합니다.
 2. 현재 `gamecore.db`, `gamecore.db-wal`, `gamecore.db-shm`을 다른 폴더로 옮겨 보관합니다(지우지 않습니다).
-3. 백업한 파일을 모두 `plugins/GameCore/`에 넣습니다. 백업에 `-wal`, `-shm`이 없었다면 `.db` 파일만 넣습니다. 다른 시점의 `-wal` 파일을 섞으면 안 됩니다.
+3. 백업한 파일을 모두 `plugins/GameCore/`에 넣습니다. 백업에 `-wal`, `-shm`이 없었다면 `.db` 파일만 넣습니다. 다른 시점의 `-wal` 파일을 섞으면 안 됩니다. **`backups/`의 자동 사본**은 파일 하나이므로 `gamecore.db`라는 이름으로 복사해 넣습니다(`-wal`·`-shm` 없음).
 4. 서버를 시작하고 로그에서 `Database ready at schema version N`을 확인합니다.
 
 ## 플레이어 계정 (GC-003)
