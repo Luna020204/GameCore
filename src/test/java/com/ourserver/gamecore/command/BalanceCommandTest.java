@@ -276,6 +276,71 @@ class BalanceCommandTest {
         assertNoReplyWasScheduled();
     }
 
+    // --- history ---
+
+    @Test
+    void historyListsOnlyTheSendersOwnEntriesNewestFirst() throws Exception {
+        addWallet(ALICE, 0);
+        addWallet(BOB, 0);
+        assertTrue(await(wallets.mint(TransactionId.of("h1"), ALICE, Money.ofMinor(1500), Reason.of("market.sell")))
+                instanceof WalletResult.Applied);
+        assertTrue(await(wallets.mint(TransactionId.of("h2"), BOB, Money.ofMinor(999), Reason.of("market.sell")))
+                instanceof WalletResult.Applied);
+        assertTrue(await(wallets.transfer(TransactionId.of("h3"), ALICE, BOB, Money.ofMinor(200), PAY))
+                instanceof WalletResult.Applied);
+        List<String> before = allRows();
+
+        assertEquals(1, dispatcher.execute(BalanceCommand.NAME + " history", source(alice.player())));
+        runMainThreadTask();
+
+        assertEquals(1, alice.messages.size());
+        List<String> lines = List.of(alice.messages.get(0).split("\n"));
+        assertEquals("Wallet history, page 1 (newest first)", lines.get(0));
+        assertEquals("-2.00 test.pay · just now · balance 13.00", lines.get(1));
+        assertEquals("+15.00 Sold to the server · just now · balance 15.00", lines.get(2));
+        assertEquals(3, lines.size(), "Bob's own sale must not appear");
+        assertEquals(List.of(), bob.messages);
+        assertEquals(before, allRows(), "reading the history changes nothing");
+    }
+
+    @Test
+    void historyPagesAreLimitedAndOutOfRangeIsASyntaxError() throws Exception {
+        addWallet(ALICE, 0);
+
+        dispatcher.execute(BalanceCommand.NAME + " history 2", source(alice.player()));
+        runMainThreadTask();
+
+        assertEquals(List.of("No transactions on page 2. Try /balance history."), alice.messages);
+        assertThrows(CommandSyntaxException.class,
+                () -> dispatcher.execute(BalanceCommand.NAME + " history 0", source(alice.player())));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(
+                BalanceCommand.NAME + " history " + (BalanceHistory.MAX_PAGE + 1), source(alice.player())));
+        assertThrows(CommandSyntaxException.class,
+                () -> dispatcher.execute(BalanceCommand.NAME + " history " + BOB, source(alice.player())));
+    }
+
+    @Test
+    void historySharesTheOneLookupAtATimeLimit() throws Exception {
+        addWallet(ALICE, 0);
+        holdDatabase();
+
+        assertEquals(1, run(source(alice.player())));
+        assertEquals(0, dispatcher.execute(BalanceCommand.NAME + " history", source(alice.player())));
+
+        assertEquals(List.of(STILL_CHECKING), alice.messages);
+    }
+
+    @Test
+    void theConsoleCannotReadAHistory() throws Exception {
+        FakeSender console = new FakeSender(null);
+
+        assertEquals(0, dispatcher.execute(BalanceCommand.NAME + " history",
+                new FakeSource(console.sender(ConsoleCommandSender.class), null).stack()));
+
+        assertEquals(List.of(PLAYERS_ONLY), console.messages);
+        assertNoReplyWasScheduled();
+    }
+
     // --- permission ---
 
     @Test

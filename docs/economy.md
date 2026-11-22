@@ -220,7 +220,7 @@ WalletService wallets = economy.wallets();
 
 ## 잔액 조회 명령: `/balance`, `/bal` (MS-62)
 
-플레이어가 자기 지갑 잔액을 봅니다. 인자는 없고, 다른 플레이어의 잔액은 볼 수 없습니다. `BalanceCommand`(`gamecore.command`)가 `LifecycleEvents.COMMANDS`로 등록하며, `plugin.yml`의 `commands`는 쓰지 않습니다.
+플레이어가 자기 지갑 잔액을 봅니다. 플레이어 이름 인자는 없고, 다른 플레이어의 잔액은 볼 수 없습니다. 내역은 아래 `/balance history`입니다. `BalanceCommand`(`gamecore.command`)가 `LifecycleEvents.COMMANDS`로 등록하며, `plugin.yml`의 `commands`는 쓰지 않습니다.
 
 - **권한:** `gamecore.balance`, 기본값 `true`. 명령 트리와 실행 시점에 모두 검사합니다.
 - **표시:** `Money.format()`을 그대로 씁니다. 100 minor = 1 coin입니다. 예: `Your balance: 12.34 coins`.
@@ -245,6 +245,22 @@ WalletService wallets = economy.wallets();
 **로그인 세션이 끝난 요청의 결과는 버립니다.** 조회 중 로그아웃하면 같은 UUID로 다시 접속해도 이전 결과(오류 포함)를 보내지 않으며, 재접속한 뒤에는 `/balance`를 새로 실행할 수 있습니다. 요청은 자신을 보낸 `Player` 객체를 약한 참조로만 기억해 세션을 구분하고, 응답 직전과 `PlayerQuitEvent`에서 비교합니다. 그래서 이전 세션의 이벤트나 뒤늦은 결과가 새 세션의 요청을 지우지 않습니다.
 
 **실제 서버에서 시험하지 않은 것:** 자동 테스트는 실제 Brigadier와 `WalletService`, 임시 SQLite를 쓰지만 Paper의 플러그인, 서버, 스케줄러, 발신자, 퇴장 이벤트 발생은 가짜입니다. 명령과 리스너 등록, `/execute` 아래의 실제 발신자, 비활성화 중 스케줄러의 거부, 재접속과 리스폰 중의 실제 응답은 실제 서버에서 확인해야 합니다.
+
+### 지갑 내역: `/balance history [page]`
+
+플레이어가 자기 원장 기록을 최신순으로 봅니다(GDD 3.1 변경 불가 원장, 6.1 지갑 확인). 자동 판매 수입이 어디서 들어왔는지, Claim 결제로 얼마가 나갔는지 플레이어가 직접 확인할 수 있습니다. 표시 형식은 `BalanceHistory`, 조회는 기존 `WalletService.history(UUID, beforeEntryId, limit)`를 씁니다.
+
+- **한 줄 형식:** `+121.50 Auto-Sell Terminal payout · 5m ago · balance 1121.50`. 받은 금액은 초록 `+`, 낸 금액은 빨강 `-`입니다. `balance`는 그 기록 직후 자기 잔액(`to_balance_after` 또는 `from_balance_after`)입니다.
+- **페이지:** 한 페이지 8개, 1~10페이지입니다. 범위 밖 숫자는 명령 문법 오류입니다. `page × 8 + 1`개를 읽어서 다음 페이지가 있을 때만 `Older: /balance history <n+1>`을 붙입니다. 10페이지는 81개라 한 번의 원장 조회 한도(100) 안입니다.
+- **사유 이름:** `market.sell` Sold to the server, `terminal.sell` Auto-Sell Terminal payout, `claim.purchase` Claim purchase, `claim.renewal` Claim renewal, `admin.grant`·`admin.take`·`admin.reset` Added by / Removed by / Reset by an admin. 모르는 사유 코드는 코드 그대로 보여 줍니다.
+- **보이는 범위:** 자기가 보내거나 받은 기록만 보이고, 송금 상대의 UUID나 이름은 표시하지 않습니다. 트랜잭션 ID도 표시하지 않습니다(관리자는 `/gcadmin tx`).
+- **경과 시간:** 1분 미만 `just now`, 1시간 미만 `Nm ago`, 48시간 미만 `Nh ago`, 그 이상 `Nd ago`. 서버 시계 기준이고, 미래 시각은 `just now`로 보입니다.
+- `/balance`와 같은 규칙: 읽기 전용, 발신자 기준, 플레이어만, 진행 중 조회는 `/balance`와 합쳐서 UUID당 1개(`Still checking your balance.`). 실패하면 `Could not read your wallet history. Please try again in a moment.`와 WARNING 로그입니다.
+
+| 상황 | 플레이어가 보는 것 |
+|---|---|
+| 기록 없음 | `No transactions yet.` |
+| 기록보다 뒤 페이지 | `No transactions on page <n>. Try /balance history.` |
 
 ## 정합성 감사 (PR3)
 

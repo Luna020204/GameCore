@@ -200,6 +200,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 | 명령어 | 동작 |
 |---|---|
 | `/balance`, `/bal` | 자기 지갑 잔액을 보여 줍니다. 예: `Your balance: 12.34 coins`(100 minor = 1 coin) |
+| `/balance history [page]` | 자기 지갑 내역을 최신순으로 8개씩 보여 줍니다(1~10페이지). 예: `+121.50 Auto-Sell Terminal payout · 5m ago · balance 1121.50` |
 
 - `gamecore.balance` 권한이 필요하고 기본값은 모든 플레이어 허용입니다. 다른 플레이어의 잔액은 볼 수 없고, 콘솔과 커맨드 블록에서는 쓸 수 없습니다.
 - 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
