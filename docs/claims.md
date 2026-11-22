@@ -143,7 +143,7 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 | 명령 | 동작 |
 |---|---|
 | `/claim pos1`, `/claim pos2` | 서 있는 블록을 모서리 1·2로 표시. 둘 다 같은 월드에 있으면 크기와 면적을 보여 줌. 접속을 끊으면 지워짐 |
-| `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim(소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버) |
+| `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim. 소유자·Manager·Member·관리자(`gamecore.admin`)에게는 소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버를 보여 줍니다. **그 밖의 플레이어에게는 "보호 중"이라는 사실만** 보여 줍니다(GDD 1.3: 만료 시각을 알면 약탈 시점을 잴 수 있음) |
 | `/claim list` | 내 활성 Claim 목록 |
 | `/claim trust <플레이어> manager\|member` | 소유자만. 서 있는 Claim에서 역할 부여·변경 |
 | `/claim untrust <플레이어>` | 소유자만. 역할 제거 |
