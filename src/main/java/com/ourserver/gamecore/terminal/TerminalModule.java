@@ -37,6 +37,7 @@ public final class TerminalModule {
     private final SellableItems sellable;
     private final ClaimIndex claims;
     private TerminalSellCycle sellCycle;
+    private TerminalInspector inspector;
 
     public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable, ClaimIndex claims,
                           com.ourserver.gamecore.admin.AutoSellSwitch autoSell) {
@@ -57,6 +58,7 @@ public final class TerminalModule {
         plugins.registerEvents(new TerminalFrameCraftListener(frameRecipeKey, items.identifier()), plugin);
         plugins.registerEvents(new AutoSellTerminalCraftListener(terminalRecipeKey, items.identifier()), plugin);
         TerminalBlocks blocks = new TerminalBlocks(plugin);
+        inspector = new TerminalInspector(server, blocks, claims);
         TerminalPlacementJournal journal = new TerminalPlacementJournal(plugin, blocks, items.factory());
         plugins.registerEvents(new TerminalBlockListener(plugin, blocks, claims, journal, items.identifier(), items.factory()), plugin);
         // Players already online (a plugin reload) do not join again; settle their records now.
@@ -75,6 +77,14 @@ public final class TerminalModule {
                 throw new IllegalStateException("Could not add the recipe " + key);
             }
         }
+    }
+
+    /** Read-only terminal details for admins (GDD 6.2). Available after {@link #enable()}. */
+    public TerminalInspector inspector() {
+        if (inspector == null) {
+            throw new IllegalStateException("TerminalModule is not enabled");
+        }
+        return inspector;
     }
 
     /** Stops the sell cycle and removes the recipes. Safe to call more than once. */

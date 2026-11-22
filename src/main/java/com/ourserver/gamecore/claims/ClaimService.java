@@ -231,6 +231,34 @@ public final class ClaimService {
         }), price, claim -> index.byId(claimId).map(current -> new ActiveClaim(claim, current.members())).ifPresent(index::put));
     }
 
+    /**
+     * Admin test tool (GDD 6.2, 9.1 "가속 만료"): moves an active claim's expiry to {@code newExpiresAt},
+     * free of charge, so the 24-hour warning, the moment of expiry and the 30-minute lockout can be
+     * tried without waiting days. The new expiry must be in the future; the claim then expires on its
+     * own, exactly as a real one would. Empty if the claim is not active (or expired meanwhile).
+     */
+    public CompletableFuture<Optional<Claim>> adminSetExpiry(UUID claimId, long newExpiresAt) {
+        Objects.requireNonNull(claimId, "claimId");
+        long now = clock.millis();
+        if (newExpiresAt <= now) {
+            throw new IllegalArgumentException("The new expiry must be in the future");
+        }
+        ActiveClaim active = index.byId(claimId).orElse(null);
+        if (active == null || !active.claim().isActiveAt(now)) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        Claim old = active.claim();
+        Claim moved = new Claim(old.claimId(), old.owner(), old.area(), old.createdAt(), newExpiresAt);
+        return database.inTransaction(connection -> claims.extendExpiry(connection, claimId, newExpiresAt, now))
+                .thenApply(changed -> {
+                    if (!changed) {
+                        return Optional.<Claim>empty();
+                    }
+                    index.byId(claimId).map(current -> new ActiveClaim(moved, current.members())).ifPresent(index::put);
+                    return Optional.of(moved);
+                });
+    }
+
     private CompletableFuture<PurchaseResult> paid(CompletableFuture<PaidWork<Claim>> charge, Money price,
                                                    java.util.function.Consumer<Claim> onPaid) {
         return charge.<PurchaseResult>thenApply(result -> switch (result) {

@@ -13,6 +13,7 @@ import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
 import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketSettings;
+import com.ourserver.gamecore.economy.MarketSupply;
 import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.identity.IdentitySettings;
@@ -45,11 +46,14 @@ import java.util.logging.Logger;
  * @param claims                  land claims
  * @param adminAudit              the admin event log (GDD 6.2)
  * @param autoSell                the emergency auto-sell stop, loaded from the admin event log
+ * @param marketSupply            the 24-hour supply V per resource, for admin inspection
+ * @param marketSettings          the configured price curves, for admin inspection
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
                         SellService sales, MarketBoard marketBoard, ClaimService claims,
-                        AdminAudit adminAudit, AutoSellSwitch autoSell) {
+                        AdminAudit adminAudit, AutoSellSwitch autoSell, MarketSupply marketSupply,
+                        MarketSettings marketSettings) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -87,7 +91,8 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
                 logger.warning("Auto-Sell Terminals are stopped by an admin (/gcadmin autosell resume to restart them)");
             }
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales(), economy.marketBoard(), claims, adminAudit, autoSell);
+                    economy.sales(), economy.marketBoard(), claims, adminAudit, autoSell, economy.marketSupply(),
+                    marketSettings);
         });
     }
 
