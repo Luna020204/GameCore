@@ -20,6 +20,13 @@ interface ClaimRepository {
     /** The claim active at {@code now} over this block column, if any. Active claims never overlap. */
     Optional<Claim> findActiveAt(Connection connection, UUID world, int x, int z, long now) throws SQLException;
 
+    /**
+     * Claims that expired after {@code sinceExclusive} and at or before {@code now} and share a
+     * block column with {@code area}: the ones still in their 30-minute lockout (GC-106).
+     */
+    List<Claim> findRecentlyExpiredOverlapping(Connection connection, ClaimArea area, long sinceExclusive, long now)
+            throws SQLException;
+
     /** Whether a player account exists for this UUID. */
     boolean playerExists(Connection connection, UUID player) throws SQLException;
 

@@ -62,6 +62,11 @@ public final class ClaimIndex {
         return Optional.ofNullable(byId.get(claimId));
     }
 
+    /** The indexed claims of one owner, active or not. */
+    public List<ActiveClaim> ofOwner(UUID owner) {
+        return byId.values().stream().filter(active -> active.claim().owner().equals(owner)).toList();
+    }
+
     /** How many claims are indexed, expired ones included. */
     public int size() {
         return byId.size();
