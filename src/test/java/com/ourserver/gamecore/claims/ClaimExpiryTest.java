@@ -138,6 +138,32 @@ class ClaimExpiryTest {
         assertEquals(0, service.index().ofOwner(BOB).size());
     }
 
+    @Test
+    void adminCanBringTheExpiryForwardAndTheClaimThenExpiresOnItsOwn() throws Exception {
+        ClaimService admin = service(NOW);
+        await(admin.loadIndex());
+        UUID claimId = await(admin.claimAt(WORLD, 5, 5)).orElseThrow().claimId();
+        Instant soon = NOW.plusSeconds(60);
+        Claim moved = await(admin.adminSetExpiry(claimId, soon.toEpochMilli())).orElseThrow();
+        assertEquals(soon.toEpochMilli(), moved.expiresAt());
+        assertTrue(admin.index().at(WORLD, 5, 5, soon.minusMillis(1).toEpochMilli()).isPresent());
+        assertTrue(admin.index().at(WORLD, 5, 5, soon.toEpochMilli()).isEmpty());
+        assertTrue(await(service(soon.minusMillis(1)).claimAt(WORLD, 5, 5)).isPresent());
+        assertTrue(await(service(soon).claimAt(WORLD, 5, 5)).isEmpty());
+        // The lockout follows the new expiry, as with a real one.
+        assertRejected(ClaimService.Rejection.LOCKED_OUT, service(soon).create(BOB, GROUND, Duration.ofDays(3)));
+    }
+
+    @Test
+    void adminExpiryMustBeInTheFutureAndOnlyForActiveClaims() throws Exception {
+        ClaimService admin = service(NOW);
+        await(admin.loadIndex());
+        UUID claimId = await(admin.claimAt(WORLD, 5, 5)).orElseThrow().claimId();
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> admin.adminSetExpiry(claimId, NOW.toEpochMilli()));
+        assertTrue(await(admin.adminSetExpiry(UUID.randomUUID(), NOW.plusSeconds(60).toEpochMilli())).isEmpty());
+    }
+
     private ClaimService service(Instant now) {
         return new ClaimService(database, Clock.fixed(now, ZoneOffset.UTC));
     }

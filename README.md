@@ -225,7 +225,7 @@ DB는 WAL 모드로 열립니다. 서버가 켜져 있는 동안에는 같은 �
 
 ## 관리자 도구 (`/gcadmin`)
 
-OP(`gamecore.admin`)용입니다. `/gcadmin status`로 서버 상태, `/gcadmin autosell stop|resume`으로 Auto-Sell Terminal 긴급 중단·재개(재시작해도 유지), `/gcadmin wallet grant|take <플레이어> <금액>`·`wallet reset <플레이어>`로 테스터 지갑을 조정하고, `/gcadmin tx <거래 ID>`로 원장 항목을, `/gcadmin log`로 관리자 기록을 봅니다. 관리자의 지갑 변경은 `admin.*` 사유와 `admin_events` 테이블로 실제 경제와 구분해 기록합니다. 자세한 내용은 [docs/admin.md](docs/admin.md)에 있습니다.
+OP(`gamecore.admin`)용입니다. `/gcadmin status`로 서버 상태, `/gcadmin autosell stop|resume`으로 Auto-Sell Terminal 긴급 중단·재개(재시작해도 유지), `/gcadmin wallet grant|take <플레이어> <금액>`·`wallet reset <플레이어>`로 테스터 지갑을 조정하고, `/gcadmin tx <거래 ID>`로 원장 항목을, `/gcadmin market`으로 시장 입력값을, `/gcadmin terminal`로 터미널 상세를, `/gcadmin log`로 관리자 기록을 봅니다. `/gcadmin claim expire-in <초>`는 Claim 만료를 시험하는 도구입니다. 관리자의 지갑 변경은 `admin.*` 사유와 `admin_events` 테이블로 실제 경제와 구분해 기록합니다. 자세한 내용은 [docs/admin.md](docs/admin.md)에 있습니다.
 
 ## 패키지 구조
 

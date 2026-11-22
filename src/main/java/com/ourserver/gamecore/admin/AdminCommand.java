@@ -4,25 +4,38 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import com.ourserver.gamecore.claims.ActiveClaim;
+import com.ourserver.gamecore.claims.Claim;
+import com.ourserver.gamecore.claims.ClaimService;
 import com.ourserver.gamecore.database.DatabaseManager;
 import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.LedgerEntry;
+import com.ourserver.gamecore.economy.MarketResource;
+import com.ourserver.gamecore.economy.MarketSettings;
+import com.ourserver.gamecore.economy.MarketSupply;
 import com.ourserver.gamecore.economy.Money;
+import com.ourserver.gamecore.economy.PriceCurve;
 import com.ourserver.gamecore.economy.Reason;
 import com.ourserver.gamecore.economy.TransactionId;
 import com.ourserver.gamecore.economy.WalletResult;
 import com.ourserver.gamecore.economy.WalletService;
+import com.ourserver.gamecore.terminal.TerminalInspector;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -39,6 +52,9 @@ import java.util.logging.Level;
  *   <li>{@code autosell stop|resume|status}: the emergency stop for Auto-Sell Terminals</li>
  *   <li>{@code wallet grant|take <player> <amount>}, {@code wallet reset <player>}: tester wallets</li>
  *   <li>{@code tx <transactionId>}: one ledger entry</li>
+ *   <li>{@code market}: V, price-curve inputs and the current price per resource</li>
+ *   <li>{@code terminal}: owner, recipient, state, claim and stock of the terminal looked at</li>
+ *   <li>{@code claim expire-in <seconds>}: test tool, moves the expiry of the claim stood in</li>
  *   <li>{@code log [count]}: recent admin events</li>
  * </ul>
  *
@@ -63,9 +79,18 @@ public final class AdminCommand {
     private final WalletService wallets;
     private final AdminAudit audit;
     private final AutoSellSwitch autoSell;
+    private final MarketSettings marketSettings;
+    private final MarketSupply marketSupply;
+    private final ClaimService claims;
+    private final TerminalInspector terminals;
 
     public AdminCommand(Plugin plugin, DatabaseManager database, WalletService wallets, AdminAudit audit,
-                        AutoSellSwitch autoSell) {
+                        AutoSellSwitch autoSell, MarketSettings marketSettings, MarketSupply marketSupply,
+                        ClaimService claims, TerminalInspector terminals) {
+        this.marketSettings = Objects.requireNonNull(marketSettings, "marketSettings");
+        this.marketSupply = Objects.requireNonNull(marketSupply, "marketSupply");
+        this.claims = Objects.requireNonNull(claims, "claims");
+        this.terminals = Objects.requireNonNull(terminals, "terminals");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.database = Objects.requireNonNull(database, "database");
         this.wallets = Objects.requireNonNull(wallets, "wallets");
@@ -104,6 +129,12 @@ public final class AdminCommand {
                 .then(Commands.literal("tx").then(Commands.argument("id", StringArgumentType.greedyString())
                         .executes(context -> transaction(context.getSource().getSender(),
                                 StringArgumentType.getString(context, "id")))))
+                .then(Commands.literal("market").executes(context -> market(context.getSource().getSender())))
+                .then(Commands.literal("terminal").executes(context -> terminal(context.getSource().getSender())))
+                .then(Commands.literal("claim").then(Commands.literal("expire-in")
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 30 * 24 * 3600))
+                                .executes(context -> claimExpireIn(context.getSource().getSender(),
+                                        IntegerArgumentType.getInteger(context, "seconds"))))))
                 .then(Commands.literal("log")
                         .executes(context -> log(context.getSource().getSender(), 10))
                         .then(Commands.argument("count", IntegerArgumentType.integer(1, 50))
@@ -114,7 +145,8 @@ public final class AdminCommand {
 
     private int usage(CommandSender sender) {
         sender.sendMessage(MINI_MESSAGE.deserialize("<gold>/gcadmin</gold> <gray>status | autosell stop|resume|status"
-                + " | wallet grant|take <player> <amount> | wallet reset <player> | tx <id> | log [count]"));
+                + " | wallet grant|take <player> <amount> | wallet reset <player> | tx <id> | market | terminal"
+                + " | claim expire-in <seconds> | log [count]"));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -243,6 +275,83 @@ public final class AdminCommand {
             }
             return MINI_MESSAGE.deserialize(text.toString());
         });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int market(CommandSender sender) {
+        List<MarketResource> bought = Arrays.stream(MarketResource.values())
+                .filter(resource -> marketSettings.curve(resource).isPresent()).toList();
+        if (bought.isEmpty()) {
+            sender.sendMessage(MINI_MESSAGE.deserialize("<yellow>No resource has a price curve; the server buys nothing."));
+            return Command.SINGLE_SUCCESS;
+        }
+        List<CompletableFuture<Long>> volumes = bought.stream().map(marketSupply::recentVolume).toList();
+        whenDone(sender, CompletableFuture.allOf(volumes.toArray(CompletableFuture[]::new)), ignored -> {
+            StringBuilder text = new StringBuilder("<gold>Market inputs</gold> <dark_gray>(V = raw items bought by the server"
+                    + " in the last 24h; prices in coins per raw item)");
+            for (int i = 0; i < bought.size(); i++) {
+                MarketResource resource = bought.get(i);
+                PriceCurve curve = marketSettings.curve(resource).orElseThrow();
+                long volume = volumes.get(i).join();
+                text.append("\n<white>").append(resource.code()).append("</white> <gray>V=<white>").append(volume)
+                        .append("</white> T=").append(curve.threshold())
+                        .append(" B=").append(coins(curve.basePrice()))
+                        .append(" L=").append(coins(curve.floorPrice()))
+                        .append(" H=").append(coins(curve.ceilingPrice()))
+                        .append(" now=<white>").append(coins(curve.priceAt(volume))).append("</white>");
+            }
+            return MINI_MESSAGE.deserialize(text.toString());
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Minor units with fractions as coins, 4 decimal places. */
+    static String coins(BigDecimal minor) {
+        return minor.movePointLeft(2).setScale(4, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private int terminal(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MINI_MESSAGE.deserialize("<red>Look at a terminal in game to inspect it."));
+            return 0;
+        }
+        Block block = player.getTargetBlockExact(6);
+        if (block == null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Look at an Auto-Sell Terminal within 6 blocks."));
+            return 0;
+        }
+        player.sendMessage(terminals.describe(block));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int claimExpireIn(CommandSender sender, int seconds) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MINI_MESSAGE.deserialize("<red>Stand in the claim in game to change its expiry."));
+            return 0;
+        }
+        Location here = player.getLocation();
+        long now = System.currentTimeMillis();
+        ActiveClaim active = claims.index().at(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(), now).orElse(null);
+        if (active == null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>You are not standing in an active claim."));
+            return 0;
+        }
+        Claim claim = active.claim();
+        long newExpiry = now + seconds * 1000L;
+        String detail = "claim " + claim.claimId() + " of " + claim.owner() + " expiry "
+                + Instant.ofEpochMilli(claim.expiresAt()) + " -> " + Instant.ofEpochMilli(newExpiry) + " (test)";
+        whenDone(sender, claims.adminSetExpiry(claim.claimId(), newExpiry).thenCompose(moved -> {
+            if (moved.isEmpty()) {
+                return CompletableFuture.completedFuture(moved);
+            }
+            plugin.getLogger().warning("Admin " + sender.getName() + " moved the expiry of " + detail);
+            return audit.record(actorOf(sender), "claim.expiry", detail).thenApply(event -> moved);
+        }), moved -> moved.isEmpty()
+                ? MINI_MESSAGE.deserialize("<yellow>That claim is no longer active.")
+                : MINI_MESSAGE.deserialize("<green>This claim now expires at <at> (in <s> s).</green> <gray>Warnings, expiry"
+                        + " and the 30-minute lockout follow the new time.",
+                Placeholder.unparsed("at", Instant.ofEpochMilli(newExpiry).toString()),
+                Placeholder.unparsed("s", Integer.toString(seconds))));
         return Command.SINGLE_SUCCESS;
     }
 
