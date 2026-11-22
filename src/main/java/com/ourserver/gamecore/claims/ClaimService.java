@@ -1,6 +1,11 @@
 package com.ourserver.gamecore.claims;
 
 import com.ourserver.gamecore.database.DatabaseManager;
+import com.ourserver.gamecore.economy.Money;
+import com.ourserver.gamecore.economy.PaidWork;
+import com.ourserver.gamecore.economy.Reason;
+import com.ourserver.gamecore.economy.TransactionId;
+import com.ourserver.gamecore.economy.WalletService;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -30,21 +35,48 @@ public final class ClaimService {
     /** GDD 2.3: all of one account's active claims together cover at most this many blocks. */
     public static final long MAX_TOTAL_AREA = 32_768;
 
+    /** GDD 2.3: the free starter claim covers at most this many blocks. */
+    public static final long STARTER_MAX_AREA = 1_024;
+
+    /** GDD 2.3: the free starter claim lasts this long. */
+    public static final Duration STARTER_DURATION = Duration.ofDays(7);
+
+    /**
+     * GDD 2.5: after a claim expires, nobody, its old owner included, may claim any of its ground
+     * for this long. The ground can be looted meanwhile.
+     */
+    public static final Duration LOCKOUT = Duration.ofMinutes(30);
+
+    /** GDD 2.5: owners are warned this long before a claim expires. */
+    public static final Duration EXPIRY_WARNING = Duration.ofHours(24);
+
     /** The longest a claim can last in one go; the GDD's longest rental is 30 days. */
     public static final Duration MAX_DURATION = Duration.ofDays(30);
+
+    static final Reason PURCHASE = Reason.of("claim.purchase");
+    static final Reason RENEWAL = Reason.of("claim.renewal");
 
     private final DatabaseManager database;
     private final ClaimRepository claims;
     private final Clock clock;
+    private final WalletService wallets;
+    private final ClaimIndex index = new ClaimIndex();
 
+    /** Without payments: only free creation ({@link #create}) works. For tests and tools. */
     public ClaimService(DatabaseManager database, Clock clock) {
-        this(database, new SqliteClaimRepository(), clock);
+        this(database, new SqliteClaimRepository(), clock, null);
     }
 
-    ClaimService(DatabaseManager database, ClaimRepository claims, Clock clock) {
+    /** With payments for buying and renewing claims (GC-104). */
+    public ClaimService(DatabaseManager database, Clock clock, WalletService wallets) {
+        this(database, new SqliteClaimRepository(), clock, Objects.requireNonNull(wallets, "wallets"));
+    }
+
+    ClaimService(DatabaseManager database, ClaimRepository claims, Clock clock, WalletService wallets) {
         this.database = Objects.requireNonNull(database, "database");
         this.claims = Objects.requireNonNull(claims, "claims");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.wallets = wallets;
     }
 
     /**
@@ -63,27 +95,192 @@ public final class ClaimService {
         long now = clock.millis();
         Claim claim = new Claim(UUID.randomUUID(), owner, area, now, now + duration.toMillis());
         return database.inTransaction(connection -> {
-            if (!claims.playerExists(connection, owner)) {
-                throw new Refused(new CreateResult.Rejected(Rejection.UNKNOWN_PLAYER, "No player account has UUID " + owner));
-            }
-            List<Claim> owned = claims.findActiveByOwner(connection, owner, now);
-            CreateResult.Rejected overLimit = checkLimits(owned, area);
-            if (overLimit != null) {
-                throw new Refused(overLimit);
-            }
-            List<Claim> overlapping = claims.findActiveOverlapping(connection, area, now);
-            if (!overlapping.isEmpty()) {
-                throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
-                        "Overlaps " + overlapping.size() + " active claim(s), first " + overlapping.getFirst().claimId()));
-            }
-            claims.insert(connection, claim);
+            insertChecked(connection, claim);
             return (CreateResult) new CreateResult.Created(claim);
+        }).thenApply(result -> {
+            if (result instanceof CreateResult.Created created) {
+                index.put(new ActiveClaim(created.claim(), java.util.Map.of()));
+            }
+            return result;
         }).exceptionallyCompose(failure -> {
             Throwable cause = unwrap(failure);
             return cause instanceof Refused refused
                     ? CompletableFuture.completedFuture(refused.result)
                     : CompletableFuture.failedFuture(cause);
         });
+    }
+
+    // Every rule a new claim must pass, then the insert. A refusal throws Refused and rolls back.
+    private void insertChecked(java.sql.Connection connection, Claim claim) throws java.sql.SQLException {
+        UUID owner = claim.owner();
+        ClaimArea area = claim.area();
+        long now = claim.createdAt();
+        if (!claims.playerExists(connection, owner)) {
+            throw new Refused(new CreateResult.Rejected(Rejection.UNKNOWN_PLAYER, "No player account has UUID " + owner));
+        }
+        CreateResult.Rejected overLimit = checkLimits(claims.findActiveByOwner(connection, owner, now), area);
+        if (overLimit != null) {
+            throw new Refused(overLimit);
+        }
+        List<Claim> overlapping = claims.findActiveOverlapping(connection, area, now);
+        if (!overlapping.isEmpty()) {
+            throw new Refused(new CreateResult.Rejected(Rejection.OVERLAP,
+                    "Overlaps " + overlapping.size() + " active claim(s), first " + overlapping.getFirst().claimId()));
+        }
+        List<Claim> lockedOut = claims.findRecentlyExpiredOverlapping(connection, area, now - LOCKOUT.toMillis(), now);
+        if (!lockedOut.isEmpty()) {
+            long freeAt = lockedOut.getFirst().expiresAt() + LOCKOUT.toMillis();
+            throw new Refused(new CreateResult.Rejected(Rejection.LOCKED_OUT,
+                    "Expired claim ground is locked until " + freeAt + " (" + lockoutMinutesLeft(freeAt, now) + " min)"));
+        }
+        claims.insert(connection, claim);
+    }
+
+    /**
+     * Uses the owner's free starter voucher (GC-105, GDD 2.3): a claim of at most
+     * {@value #STARTER_MAX_AREA} blocks for 7 days, once per account. It follows every other claim
+     * rule, the limits included, and the voucher is marked used in the same transaction, so a refused
+     * claim leaves the voucher unused.
+     */
+    public CompletableFuture<CreateResult> useStarter(UUID owner, ClaimArea area) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(area, "area");
+        if (area.area() > STARTER_MAX_AREA) {
+            return CompletableFuture.completedFuture(new CreateResult.Rejected(Rejection.STARTER_TOO_LARGE,
+                    "A starter claim covers at most " + STARTER_MAX_AREA + " blocks, not " + area.area()));
+        }
+        long now = clock.millis();
+        Claim claim = new Claim(UUID.randomUUID(), owner, area, now, now + STARTER_DURATION.toMillis());
+        return database.inTransaction(connection -> {
+            if (claims.starterUsed(connection, owner)) {
+                throw new Refused(new CreateResult.Rejected(Rejection.STARTER_USED, "The starter voucher was used already"));
+            }
+            insertChecked(connection, claim);
+            claims.useStarter(connection, owner, claim.claimId(), now);
+            return (CreateResult) new CreateResult.Created(claim);
+        }).thenApply(result -> {
+            if (result instanceof CreateResult.Created created) {
+                index.put(new ActiveClaim(created.claim(), java.util.Map.of()));
+            }
+            return result;
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof Refused refused
+                    ? CompletableFuture.completedFuture(refused.result)
+                    : CompletableFuture.failedFuture(cause);
+        });
+    }
+
+    /** Whether an owner has used their starter voucher. */
+    public CompletableFuture<Boolean> starterUsed(UUID owner) {
+        Objects.requireNonNull(owner, "owner");
+        return database.submit(connection -> claims.starterUsed(connection, owner));
+    }
+
+    /**
+     * Buys a claim for {@code days} (3, 7 or 30): the same rules as {@link #create}, and the fee from
+     * {@link ClaimPricing} charged to the owner in the same transaction (GC-104). Not enough money
+     * means no claim and no charge.
+     */
+    public CompletableFuture<PurchaseResult> buy(UUID owner, ClaimArea area, int days) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(area, "area");
+        requirePayments();
+        if (ClaimPricing.percent(days).isEmpty()) {
+            return CompletableFuture.completedFuture(new PurchaseResult.Rejected(Rejection.INVALID_DURATION,
+                    "A claim is rented for 3, 7 or 30 days"));
+        }
+        Money price = ClaimPricing.price(area.area(), days);
+        long now = clock.millis();
+        Claim claim = new Claim(UUID.randomUUID(), owner, area, now, now + Duration.ofDays(days).toMillis());
+        return paid(wallets.sinkWith(TransactionId.of("claim:" + claim.claimId()), owner, price, PURCHASE, connection -> {
+            insertChecked(connection, claim);
+            return claim;
+        }), price, bought -> index.put(new ActiveClaim(bought, java.util.Map.of())));
+    }
+
+    /**
+     * Renews an active claim for {@code days} (3, 7 or 30) from its current expiry, not from now (GDD
+     * 2.4), charging its owner. Only the owner renews; an expired claim cannot be renewed.
+     */
+    public CompletableFuture<PurchaseResult> renew(UUID actor, UUID claimId, int days) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        requirePayments();
+        long now = clock.millis();
+        ActiveClaim active = index.byId(claimId).orElse(null);
+        if (active == null || !active.claim().isActiveAt(now)) {
+            return CompletableFuture.completedFuture(new PurchaseResult.Rejected(Rejection.NOT_ACTIVE, "No active claim " + claimId));
+        }
+        if (!active.claim().owner().equals(actor)) {
+            return CompletableFuture.completedFuture(new PurchaseResult.Rejected(Rejection.NOT_OWNER, "Only the owner renews"));
+        }
+        if (ClaimPricing.percent(days).isEmpty()) {
+            return CompletableFuture.completedFuture(new PurchaseResult.Rejected(Rejection.INVALID_DURATION,
+                    "A claim is rented for 3, 7 or 30 days"));
+        }
+        Claim old = active.claim();
+        Money price = ClaimPricing.price(old.area().area(), days);
+        Claim renewed = new Claim(old.claimId(), old.owner(), old.area(), old.createdAt(),
+                old.expiresAt() + Duration.ofDays(days).toMillis());
+        return paid(wallets.sinkWith(TransactionId.of("claim-renew:" + UUID.randomUUID()), actor, price, RENEWAL, connection -> {
+            if (!claims.extendExpiry(connection, claimId, renewed.expiresAt(), now)) {
+                throw new Refused(new CreateResult.Rejected(Rejection.NOT_ACTIVE, "Claim " + claimId + " expired meanwhile"));
+            }
+            return renewed;
+        }), price, claim -> index.byId(claimId).map(current -> new ActiveClaim(claim, current.members())).ifPresent(index::put));
+    }
+
+    private CompletableFuture<PurchaseResult> paid(CompletableFuture<PaidWork<Claim>> charge, Money price,
+                                                   java.util.function.Consumer<Claim> onPaid) {
+        return charge.<PurchaseResult>thenApply(result -> switch (result) {
+            case PaidWork.Paid<Claim> paid -> {
+                onPaid.accept(paid.value());
+                yield new PurchaseResult.Paid(paid.value(), price);
+            }
+            case PaidWork.Refused<Claim> refused ->
+                    new PurchaseResult.NotPaid(price, refused.rejection().reason() + ": " + refused.rejection().detail());
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof Refused refused
+                    ? CompletableFuture.completedFuture(new PurchaseResult.Rejected(refused.result.reason(), refused.result.detail()))
+                    : CompletableFuture.failedFuture(cause);
+        });
+    }
+
+    private void requirePayments() {
+        if (wallets == null) {
+            throw new IllegalStateException("This ClaimService was built without payments");
+        }
+    }
+
+    /** The outcome of {@link #buy} and {@link #renew}. */
+    public sealed interface PurchaseResult permits PurchaseResult.Paid, PurchaseResult.Rejected, PurchaseResult.NotPaid {
+
+        /** The claim (new, or with its new expiry) and its fee were committed together. */
+        record Paid(Claim claim, Money price) implements PurchaseResult {
+        }
+
+        /** A claim rule refused it; nothing was charged. */
+        record Rejected(Rejection reason, String detail) implements PurchaseResult {
+        }
+
+        /** The wallet refused the fee (usually not enough money); no claim was created or extended. */
+        record NotPaid(Money price, String detail) implements PurchaseResult {
+        }
+    }
+
+    /** Whole minutes until a lockout that ends at {@code freeAt} is over, rounded up. */
+    static long lockoutMinutesLeft(long freeAt, long now) {
+        return Math.max(1, Math.ceilDiv(freeAt - now, Duration.ofMinutes(1).toMillis()));
+    }
+
+    /**
+     * Whether an owner should be warned about a claim at {@code now}: it is still active and expires
+     * within {@link #EXPIRY_WARNING}.
+     */
+    public static boolean needsExpiryWarning(Claim claim, long now) {
+        return claim.isActiveAt(now) && claim.expiresAt() - now <= EXPIRY_WARNING.toMillis();
     }
 
     /** The refusal if adding {@code area} to an owner's active claims breaks a limit, otherwise null. */
@@ -101,6 +298,90 @@ public final class ClaimService {
                     "Active claims would cover " + total + " blocks (limit " + MAX_TOTAL_AREA + ")");
         }
         return null;
+    }
+
+    /** The in-memory claims the protection checks read (GC-103). Filled by {@link #loadIndex}. */
+    public ClaimIndex index() {
+        return index;
+    }
+
+    /** Loads every active claim and its members into {@link #index()}. Called once at startup. */
+    public CompletableFuture<Void> loadIndex() {
+        long now = clock.millis();
+        return database.submit(connection -> claims.loadActive(connection, now))
+                .thenAccept(index::load);
+    }
+
+    /**
+     * Gives {@code player} a role in the claim, as asked by {@code actor}. Only the claim's owner may
+     * change roles, and only to {@link ClaimRole#MANAGER} or {@link ClaimRole#MEMBER}.
+     */
+    public CompletableFuture<MemberChange> setMember(UUID actor, UUID claimId, UUID player, ClaimRole role) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(role, "role");
+        if (role != ClaimRole.MANAGER && role != ClaimRole.MEMBER) {
+            throw new IllegalArgumentException("Owners give the manager or member role, not " + role);
+        }
+        return changeMembers(actor, claimId, player, connection -> {
+            claims.setMember(connection, claimId, player, role, clock.millis());
+            return true;
+        }, active -> active.withMember(player, role));
+    }
+
+    /** Removes {@code player} from the claim, as asked by {@code actor}, who must be its owner. */
+    public CompletableFuture<MemberChange> removeMember(UUID actor, UUID claimId, UUID player) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        Objects.requireNonNull(player, "player");
+        return changeMembers(actor, claimId, player, connection -> claims.removeMember(connection, claimId, player),
+                active -> active.withoutMember(player));
+    }
+
+    private interface MemberWrite {
+        boolean apply(java.sql.Connection connection) throws java.sql.SQLException;
+    }
+
+    private CompletableFuture<MemberChange> changeMembers(UUID actor, UUID claimId, UUID player, MemberWrite write,
+                                                          java.util.function.UnaryOperator<ActiveClaim> update) {
+        long now = clock.millis();
+        ActiveClaim active = index.byId(claimId).orElse(null);
+        if (active == null || !active.claim().isActiveAt(now)) {
+            return CompletableFuture.completedFuture(MemberChange.NO_CLAIM);
+        }
+        if (!active.claim().owner().equals(actor)) {
+            return CompletableFuture.completedFuture(MemberChange.NOT_OWNER);
+        }
+        if (active.claim().owner().equals(player)) {
+            return CompletableFuture.completedFuture(MemberChange.OWNER_ITSELF);
+        }
+        return database.inTransaction(connection -> {
+            if (!claims.playerExists(connection, player)) {
+                return MemberChange.UNKNOWN_PLAYER;
+            }
+            return write.apply(connection) ? MemberChange.CHANGED : MemberChange.NOT_A_MEMBER;
+        }).thenApply(change -> {
+            if (change == MemberChange.CHANGED) {
+                index.byId(claimId).map(update).ifPresent(index::put);
+            }
+            return change;
+        });
+    }
+
+    /** The outcome of a member change. Only {@link #CHANGED} wrote anything. */
+    public enum MemberChange {
+        CHANGED,
+        /** No active claim with that ID. */
+        NO_CLAIM,
+        /** Only the claim's owner changes roles. */
+        NOT_OWNER,
+        /** The owner already has every right. */
+        OWNER_ITSELF,
+        /** No account for that player. */
+        UNKNOWN_PLAYER,
+        /** Removing a player who had no role. */
+        NOT_A_MEMBER
     }
 
     /** The claim active now over this block column, if any. */
@@ -135,7 +416,17 @@ public final class ClaimService {
         /** The owner already has {@link #MAX_ACTIVE_CLAIMS} active claims. */
         TOO_MANY_CLAIMS,
         /** With this one the owner's active claims would cover more than {@link #MAX_TOTAL_AREA} blocks. */
-        TOO_MUCH_AREA
+        TOO_MUCH_AREA,
+        /** Renewing a claim that is not active (expired, or unknown). */
+        NOT_ACTIVE,
+        /** Renewing someone else's claim. */
+        NOT_OWNER,
+        /** The starter voucher was used already. */
+        STARTER_USED,
+        /** A starter claim larger than {@link #STARTER_MAX_AREA} blocks. */
+        STARTER_TOO_LARGE,
+        /** Overlaps ground of a claim that expired less than {@link #LOCKOUT} ago. */
+        LOCKED_OUT
     }
 
     /** The outcome of {@link #create}. */
