@@ -25,7 +25,8 @@ import java.util.logging.Level;
 /**
  * {@code /market} (GC-206): the server's current buy price of each resource, with an arrow for its
  * trend and its change over 24 hours (GDD 3.3). Volumes and the price function are not shown.
- * Read-only; players and the console can use it. A player has at most one lookup running.
+ * A player gets a read-only chest view ({@link MarketMenu}); {@code /market text} and the console get
+ * chat lines. A player has at most one lookup running.
  */
 public final class MarketCommand {
 
@@ -42,10 +43,17 @@ public final class MarketCommand {
     private final MarketBoard board;
     private final Plugin plugin;
     private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
+    private final MarketMenu menu;
 
     public MarketCommand(MarketBoard board, Plugin plugin) {
         this.board = Objects.requireNonNull(board, "board");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.menu = new MarketMenu(board, plugin);
+    }
+
+    /** The chest view's listener, to register with the plugin manager. */
+    public org.bukkit.event.Listener menuListener() {
+        return menu;
     }
 
     public void register(Commands registrar) {
@@ -55,11 +63,13 @@ public final class MarketCommand {
     LiteralCommandNode<CommandSourceStack> build() {
         return Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
-                .executes(context -> run(context.getSource().getSender()))
+                .executes(context -> run(context.getSource().getSender(), true))
+                .then(Commands.literal("text").executes(context -> run(context.getSource().getSender(), false)))
                 .build();
     }
 
-    private int run(CommandSender sender) {
+    // A player gets the chest view unless they asked for text; the console always gets text.
+    private int run(CommandSender sender, boolean menuForPlayers) {
         UUID id = sender instanceof Player player ? player.getUniqueId() : null;
         if (id != null && !busy.add(id)) {
             sender.sendMessage(BUSY);
@@ -74,7 +84,13 @@ public final class MarketCommand {
                     plugin.getLogger().log(Level.WARNING, "/" + NAME + " could not read the market", failure);
                     sender.sendMessage(FAILED);
                 } else if (id == null || plugin.getServer().getPlayer(id) != null) {
-                    sender.sendMessage(prices.isEmpty() ? EMPTY : board(prices));
+                    if (prices.isEmpty()) {
+                        sender.sendMessage(EMPTY);
+                    } else if (menuForPlayers && sender instanceof Player player) {
+                        menu.open(player, prices);
+                    } else {
+                        sender.sendMessage(board(prices));
+                    }
                 }
             };
             try {
