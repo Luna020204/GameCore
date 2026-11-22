@@ -18,11 +18,11 @@ class TerminalSellCycleTest {
     }
 
     @Test
-    void sellsOnlyWhileTheOwnerIsOnlineAndNoSaleIsRunning() {
-        assertTrue(TerminalSellCycle.shouldSell(true, false));
-        assertFalse(TerminalSellCycle.shouldSell(false, false), "owner offline");
-        assertFalse(TerminalSellCycle.shouldSell(true, true), "last sale still running");
-        assertFalse(TerminalSellCycle.shouldSell(false, true));
+    void sellsOnlyWhileTheOwnerIsOnlineNotPausedAndNoSaleIsRunning() {
+        assertTrue(TerminalSellCycle.shouldSell(true, false, false));
+        assertFalse(TerminalSellCycle.shouldSell(false, false, false), "owner offline");
+        assertFalse(TerminalSellCycle.shouldSell(true, true, false), "paused");
+        assertFalse(TerminalSellCycle.shouldSell(true, false, true), "last sale still running");
     }
 
     @Test

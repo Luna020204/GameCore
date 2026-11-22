@@ -25,11 +25,41 @@ final class TerminalBlocks {
     private static final List<String> FIELDS = List.of(TerminalBlockData.FORMAT, TerminalBlockData.TERMINAL_ID,
             TerminalBlockData.REGISTERED_OWNER, TerminalBlockData.PAYOUT_RECIPIENT, TerminalBlockData.PLACED_AT);
 
+    private static final List<String> STATUS_FIELDS = List.of(TerminalStatus.PAUSED, TerminalStatus.LAST_SALE_MINOR,
+            TerminalStatus.LAST_SALE_AT);
+
     private final Map<String, NamespacedKey> keys = new HashMap<>();
 
     TerminalBlocks(Plugin plugin) {
         Objects.requireNonNull(plugin, "plugin");
         FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
+        STATUS_FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
+    }
+
+    /** A terminal's paused flag and last sale; {@link TerminalStatus#NEW} when none is stored. */
+    TerminalStatus readStatus(PersistentDataHolder holder) {
+        PersistentDataContainer pdc = holder.getPersistentDataContainer();
+        return TerminalStatus.decode(field -> pdc.get(keys.get(field), PersistentDataType.STRING));
+    }
+
+    /**
+     * Stores a terminal's status, the same way {@link #write} stores its registration: on a fresh copy
+     * of the block entity that is then written back. Returns false if the block is no longer a barrel.
+     */
+    boolean writeStatus(Block block, TerminalStatus status) {
+        Objects.requireNonNull(status, "status");
+        if (!(block.getState() instanceof Barrel barrel)) {
+            return false;
+        }
+        PersistentDataContainer pdc = barrel.getPersistentDataContainer();
+        status.encode().forEach((field, value) -> {
+            if (value == null) {
+                pdc.remove(keys.get(field));
+            } else {
+                pdc.set(keys.get(field), PersistentDataType.STRING, value);
+            }
+        });
+        return barrel.update(true, false);
     }
 
     /** What a block holds: {@code NotTerminal} for anything but a marked barrel. */

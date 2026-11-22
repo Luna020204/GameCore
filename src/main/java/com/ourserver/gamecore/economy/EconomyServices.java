@@ -25,6 +25,7 @@ public final class EconomyServices {
     private final MarketSupply marketSupply;
     private final PricingEngine pricing;
     private final SellService sales;
+    private final MarketBoard board;
 
     private EconomyServices(DatabaseManager database, Logger logger, WalletService wallets,
                             LoginParticipant loginParticipant, MarketSupply marketSupply, PricingEngine pricing,
@@ -36,6 +37,7 @@ public final class EconomyServices {
         this.marketSupply = marketSupply;
         this.pricing = pricing;
         this.sales = new SellService(database, wallets, marketSupply, pricing, clock);
+        this.board = new MarketBoard(database, marketSupply, pricing, clock);
     }
 
     /**
@@ -87,6 +89,11 @@ public final class EconomyServices {
     /** Every server purchase: manual /sell and the auto-sell terminals. Always the same instance. */
     public SellService sales() {
         return sales;
+    }
+
+    /** The public price board behind /market. Always the same instance. */
+    public MarketBoard marketBoard() {
+        return board;
     }
 
     /** Creates wallets at login; hand it to the account service. Always the same instance. */

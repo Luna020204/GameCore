@@ -1,5 +1,6 @@
 package com.ourserver.gamecore;
 
+import com.ourserver.gamecore.claims.ClaimService;
 import com.ourserver.gamecore.database.DatabaseBootstrap;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.database.DatabaseManager;
@@ -8,6 +9,7 @@ import com.ourserver.gamecore.database.DatabaseStartupException;
 import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
+import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketSettings;
 import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
@@ -37,10 +39,12 @@ import java.util.logging.Logger;
  * @param loginHandler            records logins and decides whether they may continue
  * @param wallets                 wallet balances and transactions
  * @param sales                   server purchases: /sell and the auto-sell terminals
+ * @param marketBoard             public buy prices for /market
+ * @param claims                  land claims
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
-                        SellService sales) {
+                        SellService sales, MarketBoard marketBoard, ClaimService claims) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -68,8 +72,11 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             awaitLedgerTypeCheck(economy.verifyLedgerTypes(), databaseSettings.startupTimeout());
             PlayerAccountService accounts = new PlayerAccountService(database, clock, List.of(economy.loginParticipant()));
             PlayerLoginHandler loginHandler = new PlayerLoginHandler(accounts, identitySettings.loginTimeout(), logger);
+            ClaimService claims = new ClaimService(database, clock, economy.wallets());
+            awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
+            logger.info("Loaded " + claims.index().size() + " active claim(s) for protection");
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
-                    economy.sales());
+                    economy.sales(), economy.marketBoard(), claims);
         });
     }
 
@@ -78,6 +85,25 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
      *
      * @throws DatabaseStartupException if the check failed, or did not finish within {@code timeout}
      */
+    /**
+     * Waits for the active claims to load into memory before any player can join, so protection
+     * never runs on an empty index (GC-103).
+     *
+     * @throws DatabaseStartupException if loading failed, or did not finish within {@code timeout}
+     */
+    static void awaitClaimIndex(CompletableFuture<Void> load, Duration timeout) {
+        try {
+            load.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new DatabaseStartupException("Loading the claims did not finish within " + timeout, e);
+        } catch (ExecutionException e) {
+            throw new DatabaseStartupException("Loading the claims failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatabaseStartupException("Interrupted while loading the claims", e);
+        }
+    }
+
     static void awaitLedgerTypeCheck(CompletableFuture<Void> check, Duration timeout) {
         try {
             check.get(timeout.toMillis(), TimeUnit.MILLISECONDS);

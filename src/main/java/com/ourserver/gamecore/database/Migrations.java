@@ -133,10 +133,72 @@ public final class Migrations {
             "CREATE TRIGGER market_sales_no_update BEFORE UPDATE ON market_sales"
                     + " BEGIN SELECT RAISE(ABORT, 'market sales are immutable'); END");
 
+    // Must equal claims.ClaimArea.MAX_COORDINATE; ClaimsMigrationTest checks both.
+    static final int MAX_CLAIM_COORDINATE = 30_000_000;
+
+    /**
+     * GC-101 (MS-73): claims, rectangles on the XZ plane of one world covering the full height, with
+     * UTC creation and expiry times. Expired claims are kept: the 30-minute lockout after an expiry
+     * (GC-106) needs their footprint.
+     */
+    static final Migration V4_CLAIMS = Migration.ofStatements(4, "Create claims",
+            "CREATE TABLE claims ("
+                    + " claim_id TEXT NOT NULL PRIMARY KEY,"
+                    + " owner_uuid TEXT NOT NULL REFERENCES players(player_uuid),"
+                    + " world_uuid TEXT NOT NULL,"
+                    + " min_x INTEGER NOT NULL,"
+                    + " min_z INTEGER NOT NULL,"
+                    + " max_x INTEGER NOT NULL,"
+                    + " max_z INTEGER NOT NULL,"
+                    + " created_at INTEGER NOT NULL,"
+                    + " expires_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(claim_id) = 'text' AND claim_id GLOB '" + UUID_PATTERN + "'),"
+                    + " CHECK (typeof(owner_uuid) = 'text' AND owner_uuid GLOB '" + UUID_PATTERN + "'),"
+                    + " CHECK (typeof(world_uuid) = 'text' AND world_uuid GLOB '" + UUID_PATTERN + "'),"
+                    + " CHECK (typeof(min_x) = 'integer' AND typeof(min_z) = 'integer'"
+                    + " AND typeof(max_x) = 'integer' AND typeof(max_z) = 'integer'),"
+                    + " CHECK (min_x <= max_x AND min_z <= max_z),"
+                    + " CHECK (min_x >= -" + MAX_CLAIM_COORDINATE + " AND max_x <= " + MAX_CLAIM_COORDINATE
+                    + " AND min_z >= -" + MAX_CLAIM_COORDINATE + " AND max_z <= " + MAX_CLAIM_COORDINATE + "),"
+                    + " CHECK (typeof(created_at) = 'integer' AND typeof(expires_at) = 'integer'"
+                    + " AND created_at >= 0 AND expires_at > created_at)"
+                    + ")",
+            "CREATE INDEX claims_world_x ON claims(world_uuid, min_x, max_x)",
+            "CREATE INDEX claims_owner ON claims(owner_uuid)");
+
+    /**
+     * GC-103 (MS-75): the Managers and Members an owner adds to a claim. The owner is the claim's
+     * owner and is never stored here. Removing a member deletes the row.
+     */
+    static final Migration V5_CLAIM_MEMBERS = Migration.ofStatements(5, "Create claim members",
+            "CREATE TABLE claim_members ("
+                    + " claim_id TEXT NOT NULL REFERENCES claims(claim_id),"
+                    + " player_uuid TEXT NOT NULL REFERENCES players(player_uuid),"
+                    + " role TEXT NOT NULL,"
+                    + " added_at INTEGER NOT NULL,"
+                    + " PRIMARY KEY (claim_id, player_uuid),"
+                    + " CHECK (role IN ('manager', 'member')),"
+                    + " CHECK (typeof(added_at) = 'integer' AND added_at >= 0)"
+                    + ")",
+            "CREATE INDEX claim_members_player ON claim_members(player_uuid)");
+
+    /**
+     * GC-105 (MS-77): the free starter claim voucher, used at most once per account. The primary key
+     * on the player makes a second use impossible even if two requests race.
+     */
+    static final Migration V6_STARTER_VOUCHERS = Migration.ofStatements(6, "Create starter claim vouchers",
+            "CREATE TABLE starter_vouchers ("
+                    + " player_uuid TEXT NOT NULL PRIMARY KEY REFERENCES players(player_uuid),"
+                    + " claim_id TEXT NOT NULL REFERENCES claims(claim_id),"
+                    + " used_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(used_at) = 'integer' AND used_at >= 0)"
+                    + ")");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
-        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES);
+        return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
+                V6_STARTER_VOUCHERS);
     }
 }

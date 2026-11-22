@@ -19,6 +19,9 @@ final class SqliteMarketSupplyRepository implements MarketSupplyRepository {
     private static final String VOLUME_SINCE =
             "SELECT coalesce(sum(raw_quantity), 0) FROM market_sales WHERE resource = ? AND sold_at > ?";
 
+    private static final String VOLUME_BETWEEN = "SELECT coalesce(sum(raw_quantity), 0) FROM market_sales"
+            + " WHERE resource = ? AND sold_at > ? AND sold_at <= ?";
+
     @Override
     public void record(Connection connection, MarketSale sale) throws SQLException {
         Objects.requireNonNull(sale, "sale");
@@ -37,6 +40,21 @@ final class SqliteMarketSupplyRepository implements MarketSupplyRepository {
         try (PreparedStatement statement = connection.prepareStatement(VOLUME_SINCE)) {
             statement.setString(1, resource.code());
             statement.setLong(2, sinceExclusive);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getLong(1);
+            }
+        }
+    }
+
+    @Override
+    public long volumeBetween(Connection connection, MarketResource resource, long fromExclusive, long toInclusive)
+            throws SQLException {
+        Objects.requireNonNull(resource, "resource");
+        try (PreparedStatement statement = connection.prepareStatement(VOLUME_BETWEEN)) {
+            statement.setString(1, resource.code());
+            statement.setLong(2, fromExclusive);
+            statement.setLong(3, toInclusive);
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 return result.getLong(1);

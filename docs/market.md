@@ -18,8 +18,10 @@
 | `SaleResult`, `SaleQuote`, `SaleRejection` | 판매 결과, 견적, 거절 이유 |
 | `command.SellableItems` | 어떤 아이템을 사는지, 원본 몇 개인지 |
 | `command.SellCommand` | `/sell hand`, `/sell inventory`, `/sell preview` |
+| `MarketBoard`, `MarketPrice` | `/market`의 공개 시세: 현재가, 추세, 24시간 변화율 |
+| `command.MarketCommand` | `/market` |
 
-`EconomyServices.marketSupply()`, `pricing()`, `sales()`로 받습니다.
+`EconomyServices.marketSupply()`, `pricing()`, `sales()`, `marketBoard()`로 받습니다.
 
 ## 24시간 판매량 V (GC-202)
 
@@ -150,6 +152,23 @@ GDD의 제안 명령이며 아직 승인되지 않았습니다.
 | M2. 재접속 대기 반환은 메모리에만 | 거절된 판매의 아이템을 접속을 끊은 플레이어에게 돌려주기 전에 재시작하면 사라집니다 | WARNING 로그에 아이템 기록. GC-205에서 영속화 |
 | M3. 재시도 실패 시 아이템 보류 | DB가 FAILED 등으로 두 번 실패하면 아이템을 돌려주지 않습니다 | SEVERE 로그의 거래 ID로 원장을 확인해 관리자가 처리 |
 
+## 공개 시세 `/market` (GC-206)
+
+GDD 3.3: 현재 매입가, 상승·하락·보합 화살표, 24시간 가격 변화율을 공개하고, **실제 글로벌 판매량과 가격 함수·임계값은 숨깁니다.** 권한 `gamecore.market`(기본 허용)이고 콘솔에서도 쓸 수 있습니다.
+
+```
+Server buy prices (coins per item, 24h change)
+- iron: 2.9944 ▼ -0.19%
+- bone meal: 0.0399 - 0.00%
+```
+
+- **현재가:** 지금 V로 계산한 다음 원본 1개의 가격 P(V)를 coin으로, 소수 둘째~넷째 자리까지 보여 줍니다.
+- **24시간 변화율:** 24시간 전 시점의 V(그 전 24시간 동안의 판매량)로 계산한 가격과 비교합니다. `(현재가 − 24시간 전 가격) ÷ 24시간 전 가격`, 소수 둘째 자리.
+- **화살표:** 변화가 ±0.1% 미만이면 보합(`-`), 오르면 ▲, 내리면 ▼. 판매가 늘면 가격이 내려가고(▼), 판매가 24시간을 지나 빠지면 다시 오릅니다(▲).
+- **숨기는 것:** V, T, B, L, H는 어디에도 표시하지 않습니다.
+- **읽기 전용:** DB를 읽기만 하므로 시세를 봐도 시장은 바뀌지 않습니다. 플레이어마다 한 번에 하나만 조회합니다.
+- 가격이 설정된 자원만 나옵니다. 하나도 없으면 "The server is not buying anything right now."
+
 ## `market_sales` 테이블 (V3)
 
 | 열 | 내용 |
@@ -173,7 +192,9 @@ GDD의 제안 명령이며 아직 승인되지 않았습니다.
 - `PriceCurveTest`: GDD 예시값, 최저·최고가 클램프, 세 구간 적분, 분할 판매 동치, 판매량이 많을수록 낮은 금액, 큰 값 오버플로, 자연로그 정확도
 - `MarketSettingsTest`: 설정 없음·전체·일부, YAML 소수, 잘못된 값의 오류 메시지, 내림과 상한, `EconomyServices.pricing()`
 - `SellServiceTest`: 적분 지급과 판매량 기록, V 이동, 자원 두 개 판매, 같은 거래 ID 재시도, 거절 시 기록 없음, 사지 않는 자원, 견적이 시장 불변, 20건 동시 판매가 V 구간을 공유하지 않음
-- `SellableItemsTest`: 바닐라 원본, 응축 576배, 손상·다른 커스텀 아이템 제외, 거절 메시지
+- `SellableItemsTest`: 바닐라 원본, 응축 576배, 손상·다른 커스텀 아이템 제외, 거절 메시지, 판매 결과에 판 것 표시
+- `MarketBoardTest`: 사는 자원만 표시, 판매 없을 때 보합, 최근 판매로 하락, 오래된 판매가 빠지며 회복, 조회가 시장 불변, 가격 표시 형식
+- `MarketCommandTest`: 변화율 표시, 화면에 판매량이 나오지 않음
 
 ### 실제 서버 테스트 (GC-204)
 
