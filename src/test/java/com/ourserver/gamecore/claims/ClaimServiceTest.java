@@ -92,8 +92,10 @@ class ClaimServiceTest {
 
         assertTrue(await(service(expiry.minusMillis(1)).claimAt(WORLD, 1, 1)).isPresent());
         assertTrue(await(service(expiry).claimAt(WORLD, 1, 1)).isEmpty(), "protection ends at the moment of expiry");
-        // The 30-minute lockout after an expiry is GC-106; until then a new claim is allowed at once.
-        created(service(expiry).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        // GC-106: the ground is locked for 30 minutes after the expiry, then free for anyone.
+        assertRejected(ClaimService.Rejection.LOCKED_OUT,
+                service(expiry).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        created(service(expiry.plus(ClaimService.LOCKOUT)).create(BOB, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
     }
 
     @Test
@@ -136,6 +138,124 @@ class ClaimServiceTest {
 
         assertEquals(1, created);
         assertEquals(1, count());
+    }
+
+    // --- GC-103 members and the index ---
+
+    @Test
+    void aCreatedClaimIsInTheIndexAtOnce() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+
+        assertEquals(claim, service.index().at(WORLD, 5, 5, NOW.toEpochMilli()).orElseThrow().claim());
+    }
+
+    @Test
+    void onlyTheOwnerChangesRolesAndTheIndexFollows() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        UUID id = claim.claimId();
+
+        assertEquals(ClaimService.MemberChange.NOT_OWNER, await(service.setMember(BOB, id, BOB, ClaimRole.MANAGER)));
+        assertEquals(ClaimService.MemberChange.OWNER_ITSELF, await(service.setMember(ALICE, id, ALICE, ClaimRole.MEMBER)));
+        assertEquals(ClaimService.MemberChange.UNKNOWN_PLAYER,
+                await(service.setMember(ALICE, id, UUID.randomUUID(), ClaimRole.MEMBER)));
+        assertEquals(ClaimService.MemberChange.NO_CLAIM, await(service.setMember(ALICE, UUID.randomUUID(), BOB, ClaimRole.MEMBER)));
+        assertEquals(ClaimRole.VISITOR, service.index().byId(id).orElseThrow().roleOf(BOB));
+
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.setMember(ALICE, id, BOB, ClaimRole.MEMBER)));
+        assertEquals(ClaimRole.MEMBER, service.index().byId(id).orElseThrow().roleOf(BOB));
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.setMember(ALICE, id, BOB, ClaimRole.MANAGER)));
+        assertEquals(ClaimRole.MANAGER, service.index().byId(id).orElseThrow().roleOf(BOB));
+
+        assertEquals(ClaimService.MemberChange.CHANGED, await(service.removeMember(ALICE, id, BOB)));
+        assertEquals(ClaimRole.VISITOR, service.index().byId(id).orElseThrow().roleOf(BOB));
+        assertEquals(ClaimService.MemberChange.NOT_A_MEMBER, await(service.removeMember(ALICE, id, BOB)));
+    }
+
+    @Test
+    void theIndexIsRebuiltWithMembersAfterARestart() throws Exception {
+        ClaimService service = service(NOW);
+        Claim claim = created(service.create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+        created(service.create(BOB, ClaimArea.between(WORLD, 100, 100, 101, 101), Duration.ofDays(3)));
+        await(service.setMember(ALICE, claim.claimId(), BOB, ClaimRole.MEMBER));
+
+        database.close();
+        database = openDatabase();
+        ClaimService restarted = service(NOW.plusSeconds(10));
+        await(restarted.loadIndex());
+
+        assertEquals(2, restarted.index().size());
+        ActiveClaim loaded = restarted.index().at(WORLD, 1, 1, NOW.plusSeconds(10).toEpochMilli()).orElseThrow();
+        assertEquals(claim, loaded.claim());
+        assertEquals(ClaimRole.MEMBER, loaded.roleOf(BOB));
+    }
+
+    @Test
+    void expiredClaimsAreNotLoadedIntoTheIndex() throws Exception {
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 9, 9), Duration.ofDays(3)));
+
+        ClaimService later = service(NOW.plus(Duration.ofDays(3)));
+        await(later.loadIndex());
+
+        assertEquals(0, later.index().size());
+    }
+
+    // --- GC-102 limits ---
+
+    @Test
+    void aFourthActiveClaimIsRefused() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            created(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+
+        assertRejected(ClaimService.Rejection.TOO_MANY_CLAIMS,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+        created(service(NOW).create(BOB, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+    }
+
+    @Test
+    void totalAreaMayReachButNotPass32768() throws Exception {
+        // 128 x 128 = 16,384, twice = 32,768 exactly.
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 127, 127), Duration.ofDays(3)));
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 200, 0, 327, 127), Duration.ofDays(3)));
+
+        assertRejected(ClaimService.Rejection.TOO_MUCH_AREA,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 400, 0, 400, 0), Duration.ofDays(3)));
+    }
+
+    @Test
+    void aSingleClaimLargerThanTheTotalIsRefused() throws Exception {
+        assertRejected(ClaimService.Rejection.TOO_MUCH_AREA,
+                service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 255, 128), Duration.ofDays(3)));
+        created(service(NOW).create(ALICE, ClaimArea.between(WORLD, 0, 0, 255, 127), Duration.ofDays(3)));
+    }
+
+    @Test
+    void expiredClaimsNoLongerCountTowardsTheLimits() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            created(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+        Instant later = NOW.plus(Duration.ofDays(3));
+
+        created(service(later).create(ALICE, ClaimArea.between(WORLD, 500, 0, 509, 9), Duration.ofDays(3)));
+    }
+
+    @Test
+    void concurrentClaimsOfOneOwnerStopAtThree() throws Exception {
+        List<CompletableFuture<ClaimService.CreateResult>> attempts = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            attempts.add(service(NOW).create(ALICE, ClaimArea.between(WORLD, i * 100, 0, i * 100 + 9, 9), Duration.ofDays(3)));
+        }
+        long created = 0;
+        for (CompletableFuture<ClaimService.CreateResult> attempt : attempts) {
+            if (await(attempt) instanceof ClaimService.CreateResult.Created) {
+                created++;
+            }
+        }
+
+        assertEquals(3, created);
+        assertEquals(3, count());
     }
 
     private ClaimService service(Instant now) {
