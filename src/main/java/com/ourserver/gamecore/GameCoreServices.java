@@ -12,6 +12,7 @@ import com.ourserver.gamecore.database.Migrations;
 import com.ourserver.gamecore.economy.EconomyServices;
 import com.ourserver.gamecore.economy.EconomySettings;
 import com.ourserver.gamecore.economy.MarketBoard;
+import com.ourserver.gamecore.economy.MarketPriceHistory;
 import com.ourserver.gamecore.economy.MarketSettings;
 import com.ourserver.gamecore.economy.MarketSupply;
 import com.ourserver.gamecore.economy.SellService;
@@ -48,12 +49,13 @@ import java.util.logging.Logger;
  * @param autoSell                the emergency auto-sell stop, loaded from the admin event log
  * @param marketSupply            the 24-hour supply V per resource, for admin inspection
  * @param marketSettings          the configured price curves, for admin inspection
+ * @param priceHistory            price samples per resource (GDD 7.2)
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
                         SellService sales, MarketBoard marketBoard, ClaimService claims,
                         AdminAudit adminAudit, AutoSellSwitch autoSell, MarketSupply marketSupply,
-                        MarketSettings marketSettings) {
+                        MarketSettings marketSettings, MarketPriceHistory priceHistory) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -92,7 +94,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             }
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
                     economy.sales(), economy.marketBoard(), claims, adminAudit, autoSell, economy.marketSupply(),
-                    marketSettings);
+                    marketSettings, economy.priceHistory());
         });
     }
 

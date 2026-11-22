@@ -22,6 +22,7 @@ import com.ourserver.gamecore.database.BackupSettings;
 import com.ourserver.gamecore.database.DatabaseBackups;
 import com.ourserver.gamecore.database.DatabaseException;
 import com.ourserver.gamecore.economy.LedgerAudit;
+import com.ourserver.gamecore.economy.MarketPriceHistory;
 import com.ourserver.gamecore.economy.WalletService;
 import com.ourserver.gamecore.guide.GuideCommand;
 import com.ourserver.gamecore.identity.PlayerAccountService;
@@ -138,7 +139,14 @@ public final class GameCore extends JavaPlugin {
         getServer().getPluginManager().registerEvents(expiryNotifier, this);
         expiryNotifier.start();
 
-        EconomyReportCommand economyReport = new EconomyReportCommand(services.database(), this);
+        // GDD 7.2/3.4: sample every bought resource's price now and every 10 minutes. Cancelled in onDisable.
+        long sampleTicks = MarketPriceHistory.INTERVAL.toSeconds() * 20;
+        getServer().getScheduler().runTaskTimer(this, () -> services.priceHistory().recordNow().whenComplete((rows, failure) -> {
+            if (failure != null) {
+                getLogger().log(Level.WARNING, "Could not record market prices", failure);
+            }
+        }), 1L, sampleTicks);
+        EconomyReportCommand economyReport = new EconomyReportCommand(services.database(), services.priceHistory(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> economyReport.register(event.registrar()));
         LedgerAuditCommand ledgerAudit = new LedgerAuditCommand(new LedgerAudit(services.database()), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> ledgerAudit.register(event.registrar()));

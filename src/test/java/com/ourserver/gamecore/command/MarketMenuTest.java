@@ -36,6 +36,12 @@ class MarketMenuTest {
     }
 
     @Test
+    void anUnknownChangeShowsADashWithoutAnArrow() {
+        assertEquals("24h: -", lore(new MarketPrice(MarketResource.IRON, new BigDecimal("150"), new BigDecimal("300"), false))
+                .get(1));
+    }
+
+    @Test
     void everyResourceHasAnIcon() {
         assertEquals(Material.IRON_INGOT, MarketMenu.material(MarketResource.IRON));
         assertEquals(Material.GOLD_INGOT, MarketMenu.material(MarketResource.GOLD));

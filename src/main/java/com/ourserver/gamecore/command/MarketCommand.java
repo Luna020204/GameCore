@@ -114,6 +114,7 @@ public final class MarketCommand {
                         case UP -> "<green>▲ ";
                         case DOWN -> "<red>▼ ";
                         case STEADY -> "<gray>- ";
+                        case UNKNOWN -> "<gray>";
                     })
                     .append("<c").append(i).append(">");
             resolvers.add(Placeholder.unparsed("n" + i, SellCommand.displayName(price.resource())));
@@ -124,8 +125,11 @@ public final class MarketCommand {
         return MINI_MESSAGE.deserialize(text.toString(), TagResolver.resolver(resolvers));
     }
 
-    /** {@code +1.25%}, {@code -0.40%} or {@code 0.00%}. */
+    /** {@code +1.25%}, {@code -0.40%} or {@code 0.00%}; {@code -} until a full day of prices is known (GDD 3.4). */
     static String changeText(MarketPrice price) {
+        if (price.trend() == MarketPrice.Trend.UNKNOWN) {
+            return "-";
+        }
         String number = price.changePercent().toPlainString();
         return (price.changePercent().signum() > 0 ? "+" : "") + number + "%";
     }

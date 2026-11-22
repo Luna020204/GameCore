@@ -96,6 +96,7 @@ final class MarketMenu implements Listener {
             case UP -> Component.text("▲ ", NamedTextColor.GREEN);
             case DOWN -> Component.text("▼ ", NamedTextColor.RED);
             case STEADY -> Component.text("- ", NamedTextColor.GRAY);
+            case UNKNOWN -> Component.empty();
         };
         lore.add(plain(Component.text("24h: ", NamedTextColor.GRAY).append(trend)
                 .append(Component.text(MarketCommand.changeText(price), NamedTextColor.WHITE))));
