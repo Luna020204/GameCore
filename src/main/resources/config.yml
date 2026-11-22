@@ -29,3 +29,24 @@ economy:
   # The default is 0: wallets start empty. It is paid only when a wallet is first created, so
   # changing it later never pays wallets that already exist.
   starting-balance-minor: 0
+
+market:
+  # Server buy prices (GC-203). Not set by default, so the server buys nothing until an
+  # operator adds a resource here. The price function and its numbers still need approval
+  # before the beta (docs/market.md).
+  #
+  # Each resource (iron, gold, bone_meal) needs all four values, or none:
+  #   base-price     B, minor units per raw item (100 minor = 1 coin); decimals allowed
+  #   threshold      T, raw items; a whole number
+  #   floor-price    L, the lowest price; above 0
+  #   ceiling-price  H, the highest price; at least L
+  # The price of the next item is clamp(2B / (1 + V/T), L, H), where V is the raw items the
+  # server bought in the last 24 hours. A condensed item counts as 576 raw items.
+  #
+  # Example only, not approved:
+  # resources:
+  #   iron:
+  #     base-price: 150
+  #     threshold: 100000
+  #     floor-price: 15
+  #     ceiling-price: 300

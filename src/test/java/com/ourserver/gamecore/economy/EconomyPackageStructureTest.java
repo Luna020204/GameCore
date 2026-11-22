@@ -31,7 +31,12 @@ class EconomyPackageStructureTest {
             WalletResult.Applied.class, WalletResult.AlreadyApplied.class, WalletResult.Rejected.class,
             RejectReason.class, WalletService.class, EconomySettings.class, EconomyServices.class,
             LedgerAudit.class, AuditReport.class, AuditReport.Result.class, AuditReport.WalletMismatch.class,
-            AuditReport.BalanceAfterMismatch.class, AuditReport.Supply.class, AuditReport.InitialGrants.class);
+            AuditReport.BalanceAfterMismatch.class, AuditReport.Supply.class, AuditReport.InitialGrants.class,
+            MarketResource.class, MarketSale.class, MarketSupply.class,
+            PriceCurve.class, PricingEngine.class, MarketSettings.class, SellService.class, SaleQuote.class,
+            SaleResult.class, SaleResult.Sold.class, SaleResult.AlreadySold.class, SaleResult.Rejected.class,
+            SaleRejection.class, MarketBoard.class, MarketPrice.class, MarketPrice.Trend.class,
+            PaidWork.class, PaidWork.Paid.class, PaidWork.Refused.class);
 
     @Test
     void economyUsesNoServerApiAndNoFloatingPoint() throws IOException {
@@ -60,7 +65,8 @@ class EconomyPackageStructureTest {
         for (Class<?> type : List.of(WalletRepository.class, LedgerRepository.class, NewLedgerEntry.class,
                 SqliteWalletRepository.class, SqliteLedgerRepository.class, LedgerTypeCheck.class,
                 WalletProvisioning.class, TransactionRejected.class, WalletProvisioner.class,
-                WalletLoginParticipant.class)) {
+                WalletLoginParticipant.class, MarketSupplyRepository.class, SqliteMarketSupplyRepository.class,
+                DecimalMath.class)) {
             assertFalse(Modifier.isPublic(type.getModifiers()), type + " must stay package-private");
         }
     }
