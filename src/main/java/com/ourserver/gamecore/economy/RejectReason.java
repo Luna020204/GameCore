@@ -15,6 +15,11 @@ public enum RejectReason {
     BALANCE_LIMIT,
     /** A wallet was needed for a UUID that has no player account. */
     UNKNOWN_PLAYER,
+    /**
+     * A wallet was needed for a player who has an account but no wallet. Wallets are created only at
+     * login, so the same request can succeed after the player's next login.
+     */
+    NO_WALLET,
     /** A transfer named the same wallet as payer and receiver. */
     SAME_ACCOUNT,
     /** The transaction ID was already used for a different request. */

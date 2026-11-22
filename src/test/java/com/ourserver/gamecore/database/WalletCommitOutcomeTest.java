@@ -9,6 +9,7 @@ import com.ourserver.gamecore.economy.Money;
 import com.ourserver.gamecore.economy.Reason;
 import com.ourserver.gamecore.economy.TransactionId;
 import com.ourserver.gamecore.economy.WalletResult;
+import com.ourserver.gamecore.identity.PlayerAccount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -123,12 +124,11 @@ class WalletCommitOutcomeTest {
     }
 
     @Test
-    void caseA_firstTransferBetweenNewWalletsCommittedButReportedUnknownIsAppliedOnce() throws Exception {
+    void caseA_firstTransferBetweenLoggedInPlayersCommittedButReportedUnknownIsAppliedOnce() throws Exception {
         EconomyServices economy = openFailing(GRANT, A, B);
         TransactionId id = TransactionId.of("r8-transfer-a");
 
-        // A and B have accounts but no wallets: this one transaction creates both, pays both their
-        // starting balance, and moves 200 from A to B.
+        // Both got their starting balance at login; this transaction only moves 200 from A to B.
         unknownOutcome(Fault.COMMIT_THEN_FAIL, () -> economy.wallets().transfer(id, A, B, Money.ofMinor(200), PAY));
 
         assertEquals(3, countInFile("SELECT count(*) FROM ledger_entries"));
@@ -152,7 +152,7 @@ class WalletCommitOutcomeTest {
         unknownOutcome(Fault.ROLLBACK_THEN_FAIL, () -> economy.wallets().mint(id, A, Money.ofMinor(1_000), PAY));
 
         assertEquals(0, countInFile("SELECT count(*) FROM ledger_entries"));
-        assertEquals(0, countInFile("SELECT count(*) FROM wallets"));
+        assertEquals(1, countInFile("SELECT count(*) FROM wallets WHERE balance_minor = 0"));
         EconomyServices again = restart(0);
         assertEquals(Optional.empty(), await(again.wallets().findTransaction(id)));
 
@@ -167,16 +167,17 @@ class WalletCommitOutcomeTest {
     }
 
     @Test
-    void caseB_simulated_firstTransferRolledBackButReportedUnknownLeavesNothingAndIsAppliedOnceByTheRetry()
+    void caseB_simulated_firstTransferRolledBackButReportedUnknownMovesNothingAndIsAppliedOnceByTheRetry()
             throws Exception {
         EconomyServices economy = openFailing(GRANT, A, B);
         TransactionId id = TransactionId.of("r8-transfer-b");
 
         unknownOutcome(Fault.ROLLBACK_THEN_FAIL, () -> economy.wallets().transfer(id, A, B, Money.ofMinor(200), PAY));
 
-        // Not the transfer, not the wallets, not the grants made in the same transaction.
-        assertEquals(0, countInFile("SELECT count(*) FROM wallets"));
-        assertEquals(0, countInFile("SELECT count(*) FROM ledger_entries"));
+        // Not the transfer: only the wallets and grants from the two logins, untouched.
+        assertEquals(2, countInFile("SELECT count(*) FROM wallets WHERE balance_minor = " + GRANT));
+        assertEquals(0, countInFile("SELECT count(*) FROM ledger_entries WHERE transaction_id = 'r8-transfer-b'"));
+        assertEquals(2, countInFile("SELECT count(*) FROM ledger_entries"));
         EconomyServices again = restart(GRANT);
         assertEquals(Optional.empty(), await(again.wallets().findTransaction(id)));
 
@@ -190,13 +191,14 @@ class WalletCommitOutcomeTest {
 
     // --- helpers ---
 
-    // A fresh file, migrated and with the accounts, on a manager whose connection can be told to
-    // break its next COMMIT. Nothing is armed yet, so setup commits normally.
+    // A fresh file, migrated and with the players logged in, on a manager whose connection can be
+    // told to break its next COMMIT. Nothing is armed yet, so setup commits normally.
     private EconomyServices openFailing(long startingBalanceMinor, UUID... players) throws Exception {
         file = tempDir.resolve("gamecore.db");
         failing = new DatabaseManager(file, LOGGER, this::breakableCommit);
         await(failing.open());
         await(new MigrationRunner(Migrations.all(), CLOCK, LOGGER).migrate(failing));
+        EconomyServices economy = EconomyServices.create(failing, new EconomySettings(startingBalanceMinor), CLOCK, LOGGER);
         for (UUID player : players) {
             await(failing.submit(c -> {
                 try (PreparedStatement statement = c.prepareStatement("INSERT INTO players VALUES (?, ?, 1, 1)")) {
@@ -205,9 +207,14 @@ class WalletCommitOutcomeTest {
                     return statement.executeUpdate();
                 }
             }));
+            PlayerAccount account = new PlayerAccount(player, "p" + player.toString().substring(0, 8), 1, 1);
+            await(failing.inTransaction(c -> {
+                economy.loginParticipant().onLogin(c, account, false);
+                return null;
+            }));
         }
         assertEquals(0, faultsInjected.get(), "setup must not meet the fault");
-        return EconomyServices.create(failing, new EconomySettings(startingBalanceMinor), CLOCK, LOGGER);
+        return economy;
     }
 
     // Arms the fault for exactly the request's COMMIT, then checks what the caller and manager see.

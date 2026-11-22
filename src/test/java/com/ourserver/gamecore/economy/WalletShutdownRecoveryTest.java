@@ -102,6 +102,7 @@ class WalletShutdownRecoveryTest {
 
     private void assertTransferSurvivesNothingAndRetriesOnce(OnInterrupt onInterrupt) throws Exception {
         EconomyServices economy = services(db, 0);
+        db.login(new WalletProvisioner(new EconomySettings(0)), A, B);
         assertInstanceOf(WalletResult.Applied.class, await(economy.wallets().mint(TransactionId.of("setup-a"), A, Money.ofMinor(1_000), PAY)));
         assertInstanceOf(WalletResult.Applied.class, await(economy.wallets().mint(TransactionId.of("setup-b"), B, Money.ofMinor(500), PAY)));
         WalletService pausing = new WalletService(db.database, new WalletProvisioner(new EconomySettings(0)),

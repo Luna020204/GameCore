@@ -7,11 +7,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Makes sure a player has a wallet, creating it (and paying the initial grant) the first time.
- * The wallet service calls it for every wallet a transaction touches, and the login participant
- * for every login. {@link WalletProvisioner} is the implementation GameCore runs with.
+ * Finds and creates wallets. Only the login participant calls {@link #ensureWallet}, so a wallet and
+ * its initial grant come into being only at a login. The wallet service calls {@link #findWallet},
+ * which never changes anything. {@link WalletProvisioner} is the implementation GameCore runs with.
  *
- * <p>Contract for implementations:
+ * <p>Contract for {@link #ensureWallet}:
  * <ul>
  *   <li>Runs on the database thread inside the caller's transaction, on the caller's connection.
  *       It never begins, commits or rolls back a transaction, so if the caller's transaction is
@@ -27,6 +27,29 @@ import java.util.UUID;
 interface WalletProvisioning {
 
     Provisioned ensureWallet(Connection connection, UUID owner, long now) throws SQLException;
+
+    /** Reads what {@code owner} has, on the caller's connection and in the caller's transaction. Writes nothing. */
+    Lookup findWallet(Connection connection, UUID owner) throws SQLException;
+
+    /** What {@link #findWallet} found. */
+    sealed interface Lookup permits Lookup.Found, Lookup.NoWallet, Lookup.UnknownPlayer {
+
+        /** The player's wallet. */
+        record Found(Wallet wallet) implements Lookup {
+
+            public Found {
+                Objects.requireNonNull(wallet, "wallet");
+            }
+        }
+
+        /** The player has an account but has not logged in since wallets were introduced. */
+        record NoWallet() implements Lookup {
+        }
+
+        /** No player account has this UUID. */
+        record UnknownPlayer() implements Lookup {
+        }
+    }
 
     /** What {@link #ensureWallet} found or did. */
     sealed interface Provisioned permits Provisioned.Existing, Provisioned.Created, Provisioned.UnknownPlayer {

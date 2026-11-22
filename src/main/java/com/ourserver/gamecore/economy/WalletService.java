@@ -17,13 +17,16 @@ import java.util.concurrent.CompletionException;
  * Changes and reads wallet balances. Every balance change is one database transaction that
  * updates the wallets and writes one ledger entry together, or changes nothing.
  *
+ * <p>Transactions use wallets that already exist, online or offline, and never create one: a wallet
+ * and its initial grant come only from a login.
+ *
  * <p>Results and failures:
  * <ul>
  *   <li>{@link WalletResult.Applied}: this call changed the balances.</li>
  *   <li>{@link WalletResult.AlreadyApplied}: an earlier request with the same transaction ID and
  *       the same type, wallets, amount and reason did it; nothing changed now.</li>
  *   <li>{@link WalletResult.Rejected}: a well-formed request that cannot be done; nothing changed,
- *       not even a wallet or initial grant this transaction had created.</li>
+ *       and the transaction ID stays unused, so the same request can succeed later.</li>
  *   <li>A failed future: a null argument ({@link NullPointerException}, nothing queued), or a
  *       database failure. A database failure does not prove nothing was applied: look the
  *       transaction ID up with {@link #findTransaction}, or repeat the same request with the same
@@ -141,7 +144,7 @@ public final class WalletService {
 
     /**
      * The transaction itself. A refusal throws {@link TransactionRejected} so the database rolls
-     * everything back, including a wallet and initial grant made earlier in this transaction.
+     * everything back. The wallets are read before anything is written, payer first.
      */
     private WalletResult apply(Connection connection, Request request) throws SQLException {
         Optional<LedgerEntry> existing = ledger.findByTransactionId(connection, request.id());
@@ -154,9 +157,9 @@ public final class WalletService {
         }
 
         Optional<Wallet> payer = request.from().isPresent()
-                ? Optional.of(ensureWallet(connection, request.from().get(), request.now())) : Optional.empty();
+                ? Optional.of(existingWallet(connection, request.from().get())) : Optional.empty();
         Optional<Wallet> receiver = request.to().isPresent()
-                ? Optional.of(ensureWallet(connection, request.to().get(), request.now())) : Optional.empty();
+                ? Optional.of(existingWallet(connection, request.to().get())) : Optional.empty();
 
         long amount = request.amount().minor();
         // Both limits are checked before anything is written, so a refusal is decided here and the
@@ -191,11 +194,12 @@ public final class WalletService {
         return new WalletResult.Applied(entry);
     }
 
-    private Wallet ensureWallet(Connection connection, UUID owner, long now) throws SQLException {
-        return switch (provisioning.ensureWallet(connection, owner, now)) {
-            case WalletProvisioning.Provisioned.Existing existing -> existing.wallet();
-            case WalletProvisioning.Provisioned.Created created -> created.wallet();
-            case WalletProvisioning.Provisioned.UnknownPlayer unknown ->
+    private Wallet existingWallet(Connection connection, UUID owner) throws SQLException {
+        return switch (provisioning.findWallet(connection, owner)) {
+            case WalletProvisioning.Lookup.Found found -> found.wallet();
+            case WalletProvisioning.Lookup.NoWallet none ->
+                    throw new TransactionRejected(RejectReason.NO_WALLET, "Player " + owner + " has no wallet until their next login");
+            case WalletProvisioning.Lookup.UnknownPlayer unknown ->
                     throw new TransactionRejected(RejectReason.UNKNOWN_PLAYER, "No player account has UUID " + owner);
         };
     }

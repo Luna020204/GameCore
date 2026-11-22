@@ -150,7 +150,8 @@ class WalletConcurrencyTest {
         EconomyServices economy = EconomyServices.create(db.database, new EconomySettings(GRANT), CLOCK, LOGGER);
         PlayerAccount account = new PlayerAccount(A, "alice", 1, NOW);
 
-        // Half of the requests come in as logins, half as mints through the wallet service.
+        // Half of the requests come in as logins, half as mints through the wallet service. A mint
+        // that the database reaches before the first login finds no wallet; any other is applied.
         List<Object> results = concurrently(REQUESTS, i -> i % 2 == 0
                 ? db.database.<Object>inTransaction(connection -> {
                     economy.loginParticipant().onLogin(connection, account, false);
@@ -158,17 +159,64 @@ class WalletConcurrencyTest {
                 })
                 : economy.wallets().mint(TransactionId.of("m" + i), A, Money.ofMinor(1), PAY));
 
-        long mints = 0;
+        long applied = 0;
         for (Object result : results) {
-            if (!"login".equals(result)) {
+            if (result instanceof WalletResult.Rejected rejected) {
+                assertEquals(RejectReason.NO_WALLET, rejected.reason());
+            } else if (!"login".equals(result)) {
                 assertInstanceOf(WalletResult.Applied.class, result);
-                mints++;
+                applied++;
             }
         }
-        assertEquals(REQUESTS / 2, mints);
         assertEquals(List.of("sys:wallet-init:" + A), grantIds());
-        assertEquals(Money.ofMinor(GRANT + REQUESTS / 2), balance(A));
-        assertEquals(Map.of("MINT", 1L + REQUESTS / 2), audit().countsByType());
+        assertEquals(Money.ofMinor(GRANT + applied), balance(A));
+        assertEquals(Map.of("MINT", 1L + applied), audit().countsByType());
+    }
+
+    @Test
+    void aTransactionThatReachesTheDatabaseBeforeTheLoginIsRefusedAndOneAfterItIsApplied() throws Exception {
+        EconomyServices economy = EconomyServices.create(db.database, new EconomySettings(GRANT), CLOCK, LOGGER);
+        PlayerAccount account = new PlayerAccount(A, "alice", 1, NOW);
+        // One database thread, first in, first out: the order of these three calls is the order they run in.
+        CompletableFuture<WalletResult> before = economy.wallets().mint(TransactionId.of("m1"), A, Money.ofMinor(1), PAY);
+        CompletableFuture<Object> login = db.database.inTransaction(connection -> {
+            economy.loginParticipant().onLogin(connection, account, false);
+            return null;
+        });
+        CompletableFuture<WalletResult> after = economy.wallets().mint(TransactionId.of("m1"), A, Money.ofMinor(1), PAY);
+
+        assertEquals(RejectReason.NO_WALLET, assertInstanceOf(WalletResult.Rejected.class, await(before)).reason());
+        await(login);
+        assertInstanceOf(WalletResult.Applied.class, await(after));
+
+        assertEquals(List.of("sys:wallet-init:" + A), grantIds());
+        assertEquals(Money.ofMinor(GRANT + 1), balance(A));
+    }
+
+    @Test
+    void transfersRacingTheFirstLoginOfTheirReceiverNeverPayItTwice() throws Exception {
+        UUID receiver = UUID.fromString("66666666-6666-4666-8666-666666666666");
+        db.addPlayer(receiver);
+        EconomyServices economy = EconomyServices.create(db.database, new EconomySettings(GRANT), CLOCK, LOGGER);
+        PlayerAccount account = new PlayerAccount(receiver, "bob", 1, NOW);
+        await(db.database.inTransaction(connection -> {
+            economy.loginParticipant().onLogin(connection, new PlayerAccount(A, "alice", 1, NOW), false);
+            return null;
+        }));
+
+        List<Object> results = concurrently(REQUESTS, i -> i % 2 == 0
+                ? db.database.<Object>inTransaction(connection -> {
+                    economy.loginParticipant().onLogin(connection, account, false);
+                    return "login";
+                })
+                : economy.wallets().transfer(TransactionId.of("t" + i), A, receiver, Money.ofMinor(1), PAY));
+
+        long applied = results.stream().filter(WalletResult.Applied.class::isInstance).count();
+        long refused = results.stream().filter(WalletResult.Rejected.class::isInstance).count();
+        assertEquals(REQUESTS / 2, applied + refused);
+        assertEquals(1, count("SELECT count(*) FROM ledger_entries WHERE transaction_id = 'sys:wallet-init:" + receiver + "'"));
+        assertEquals(Money.ofMinor(GRANT - applied), balance(A));
+        assertEquals(Money.ofMinor(GRANT + applied), balance(receiver));
     }
 
     // --- helpers ---
