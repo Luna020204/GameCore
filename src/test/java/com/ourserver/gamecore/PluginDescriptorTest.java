@@ -72,6 +72,11 @@ class PluginDescriptorTest {
     }
 
     @Test
+    void everyPlayerMayReadTheGuideByDefault() {
+        assertEquals(true, descriptor.getBoolean("permissions.gamecore.guide.default"));
+    }
+
+    @Test
     void theAdminPermissionStaysOpOnly() {
         assertEquals("op", descriptor.getString("permissions.gamecore.admin.default"));
     }
