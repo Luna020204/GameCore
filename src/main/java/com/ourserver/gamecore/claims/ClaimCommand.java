@@ -43,8 +43,11 @@ import java.util.logging.Level;
  * {@code /claim} (GC-101; the GDD's claim UI is not decided yet, GDD 10.3).
  *
  * <ul>
- *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand. The
- *       selection is kept until you log out.</li>
+ *   <li>{@code /claim here [side]}: a square outline (32 × 32 unless another side is given)
+ *       follows you; {@code /claim place} (or its chat button) picks the square where you stand
+ *       and asks how to claim it.</li>
+ *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand, for any
+ *       rectangle. The selection is kept until you log out.</li>
  *   <li>{@code /claim info}: the claim you are standing in.</li>
  *   <li>{@code /claim list}: your claims.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
@@ -64,6 +67,15 @@ public final class ClaimCommand implements Listener {
     public static final String PERMISSION = "gamecore.claim";
     static final String ADMIN_PERMISSION = "gamecore.admin";
     public static final String NAME = "claim";
+    /** The side of the square {@code /claim here} shows first: the largest starter claim. */
+    static final int DEFAULT_SIDE = 32;
+    static final int MIN_SIDE = 4;
+    /** The largest square one player may hold at all. */
+    static final int MAX_SIDE = (int) Math.sqrt(ClaimService.MAX_TOTAL_AREA);
+    /** The sides offered as buttons. */
+    static final List<Integer> SIDES = List.of(16, 32, 48, 64, 96, 128);
+    /** How long the outline follows the player before they have to start again: 3 minutes. */
+    static final int PLACE_TICKS = 3 * 60 * 20;
     public static final String DESCRIPTION = "Selects areas and shows land claims";
 
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
@@ -82,6 +94,8 @@ public final class ClaimCommand implements Listener {
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
     // Players asked "claim this area?" whose answer is pending. Their selection cannot change until they answer.
     private final Set<UUID> awaiting = ConcurrentHashMap.newKeySet();
+    // Players whose square outline follows them (/claim here), with its side.
+    private final Map<UUID, Integer> placing = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> starterUsed = id -> { };
     private final ClaimOutline outline;
 
@@ -99,6 +113,12 @@ public final class ClaimCommand implements Listener {
         return Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
                 .executes(context -> withPlayer(context, this::info))
+                .then(Commands.literal("here")
+                        .executes(context -> withPlayer(context, player -> startPlacing(player, DEFAULT_SIDE)))
+                        .then(Commands.argument("side", IntegerArgumentType.integer(MIN_SIDE, MAX_SIDE))
+                                .executes(context -> withPlayer(context, player -> startPlacing(player,
+                                        IntegerArgumentType.getInteger(context, "side"))))))
+                .then(Commands.literal("place").executes(context -> withPlayer(context, this::place)))
                 .then(Commands.literal("pos1").executes(context -> withPlayer(context, player -> mark(player, true))))
                 .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
@@ -166,6 +186,7 @@ public final class ClaimCommand implements Listener {
                     + " above, or type <white>/claim cancel</white> to choose another area."));
             return;
         }
+        placing.remove(player.getUniqueId());
         Location here = player.getLocation();
         Corner corner = new Corner(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
         Selection selection = selections.merge(player.getUniqueId(),
@@ -205,6 +226,111 @@ public final class ClaimCommand implements Listener {
         return true;
     }
 
+    /** The {@code side} × {@code side} square around the block column x, z (the centre rounds down). */
+    static ClaimArea square(UUID world, int x, int z, int side) {
+        int low = side / 2;
+        return ClaimArea.between(world, x - low, z - low, x - low + side - 1, z - low + side - 1);
+    }
+
+    private void startPlacing(Player player, int side) {
+        UUID id = player.getUniqueId();
+        if (awaiting.contains(id)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Your selection is waiting for an answer. Pick an option"
+                    + " above, or type <white>/claim cancel</white> to choose another area."));
+            return;
+        }
+        selections.remove(id);
+        placing.put(id, side);
+        outline.follow(player, PLACE_TICKS, viewer -> placingFrame(viewer, side), () -> {
+            if (placing.remove(id, side)) {
+                Player online = plugin.getServer().getPlayer(id);
+                if (online != null) {
+                    online.sendMessage(MINI_MESSAGE.deserialize("<gray>The claim outline timed out. Type"
+                            + " <white>/claim here</white> to show it again."));
+                }
+            }
+        });
+        player.sendMessage(placingMessage(side));
+    }
+
+    // While placing: the square where the player stands now, green if it can be claimed, red if not.
+    private ClaimOutline.Frame placingFrame(Player viewer, int side) {
+        if (!Integer.valueOf(side).equals(placing.get(viewer.getUniqueId()))) {
+            return null;
+        }
+        Location here = viewer.getLocation();
+        ClaimArea area = square(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(), side);
+        String problem = problem(here.getWorld(), area);
+        String size = side + " × " + side + " = " + area.area() + " blocks";
+        Component bar = problem == null
+                ? MINI_MESSAGE.deserialize("<green>" + size + " - can be claimed here. Click <white>[Claim here]</white> in chat.")
+                : MINI_MESSAGE.deserialize("<red>" + size + " - " + problem);
+        return new ClaimOutline.Frame(area, problem == null ? ClaimOutline.Kind.OWN_CLAIM : ClaimOutline.Kind.OTHER_CLAIM, bar);
+    }
+
+    // Why the area cannot be claimed as it is, or null if nothing known stops it.
+    private String problem(World world, ClaimArea area) {
+        if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
+            return "part of it is outside the world border";
+        }
+        if (claims.index().overlapsActive(area, System.currentTimeMillis())) {
+            return "it overlaps another claim";
+        }
+        return null;
+    }
+
+    /** The chat message shown when the outline starts following: claim, size and cancel buttons. */
+    static Component placingMessage(int side) {
+        Component sizes = Component.empty();
+        for (int option : SIDES) {
+            sizes = sizes.append(option == side
+                    ? Component.text("[" + option + "]", NamedTextColor.WHITE)
+                    : button("[" + option + "]", NamedTextColor.GRAY, "/claim here " + option,
+                    "Show " + option + " × " + option + " = " + ((long) option * option) + " blocks"))
+                    .append(Component.space());
+        }
+        return MINI_MESSAGE.deserialize("<gold>A " + side + " × " + side + " claim outline now follows you.</gold>"
+                        + "<newline><gray>Walk until it sits where you want it. Green means it can be claimed there.")
+                .appendNewline()
+                .append(button("[Claim here]", NamedTextColor.GREEN, "/claim place", "Pick the square where you stand now"))
+                .append(Component.space())
+                .append(button("[Cancel]", NamedTextColor.RED, "/claim cancel", "Stop showing the outline"))
+                .appendNewline()
+                .append(Component.text("Size: ", NamedTextColor.GRAY)).append(sizes)
+                .appendNewline()
+                .append(MINI_MESSAGE.deserialize("<dark_gray>The free starter claim covers up to 32 × 32."
+                        + " For any other shape use /claim pos1 and /claim pos2."));
+    }
+
+    private void place(Player player) {
+        UUID id = player.getUniqueId();
+        Integer side = placing.get(id);
+        if (side == null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Type <white>/claim here</white> first to show the"
+                    + " claim outline, then stand where you want it."));
+            return;
+        }
+        Location here = player.getLocation();
+        ClaimArea area = square(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(), side);
+        String problem = problem(here.getWorld(), area);
+        if (problem != null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>Not here: <reason>. Move and click"
+                    + " <white>[Claim here]</white> again.", Placeholder.unparsed("reason", problem)));
+            return;
+        }
+        placing.remove(id);
+        propose(player, area);
+    }
+
+    // Selects the area and asks how to claim it, as after the second corner.
+    private void propose(Player player, ClaimArea area) {
+        selections.put(player.getUniqueId(), new Selection(new Corner(area.world(), area.minX(), area.minZ()),
+                new Corner(area.world(), area.maxX(), area.maxZ())));
+        outline.show(player, area, ClaimOutline.Kind.SELECTION);
+        awaiting.add(player.getUniqueId());
+        player.sendMessage(prompt(area));
+    }
+
     /**
      * "Claim this area?" with one button per way to claim it and a cancel button. A button runs the
      * confirmed command, so clicking it is the confirmation. The starter button is left out when the
@@ -238,10 +364,10 @@ public final class ClaimCommand implements Listener {
 
     private void cancel(Player player) {
         UUID id = player.getUniqueId();
-        boolean had = awaiting.remove(id) | selections.remove(id) != null;
+        boolean had = awaiting.remove(id) | selections.remove(id) != null | placing.remove(id) != null;
         outline.hide(id);
         player.sendMessage(MINI_MESSAGE.deserialize(had
-                ? "<gray>Selection cleared. Mark new corners with <white>/claim pos1</white> and <white>/claim pos2</white>."
+                ? "<gray>Selection cleared. Type <white>/claim here</white> to place a new one."
                 : "<gray>You have no selection."));
     }
 
@@ -252,7 +378,7 @@ public final class ClaimCommand implements Listener {
 
     /**
      * A Starter Claim Voucher was right-clicked: use the starter claim on the selection, or with
-     * none, select 32 × 32 around the player and ask (GDD 2.3).
+     * none, show the 32 × 32 outline that follows the player (GDD 2.3).
      */
     void useVoucher(Player player) {
         Selection selection = selections.get(player.getUniqueId());
@@ -260,20 +386,12 @@ public final class ClaimCommand implements Listener {
             starter(player, true);
             return;
         }
-        Location here = player.getLocation();
-        ClaimArea area = StarterVoucher.around(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
-        World world = here.getWorld();
-        if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<red>You are too close to the world border for a 32 × 32"
-                    + " claim here. Walk further in, or pick the corners yourself with <white>/claim pos1</white>"
-                    + " and <white>/claim pos2</white>."));
+        if (awaiting.contains(player.getUniqueId())) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Your selection is waiting for an answer. Pick an option"
+                    + " above, or type <white>/claim cancel</white> to choose another area."));
             return;
         }
-        selections.put(player.getUniqueId(), new Selection(new Corner(area.world(), area.minX(), area.minZ()),
-                new Corner(area.world(), area.maxX(), area.maxZ())));
-        outline.show(player, area, ClaimOutline.Kind.SELECTION);
-        awaiting.add(player.getUniqueId());
-        player.sendMessage(prompt(area));
+        startPlacing(player, DEFAULT_SIDE);
     }
 
     // A claim was made from the selection: it is used up, so the corners are free again.
@@ -581,6 +699,7 @@ public final class ClaimCommand implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         selections.remove(event.getPlayer().getUniqueId());
         awaiting.remove(event.getPlayer().getUniqueId());
+        placing.remove(event.getPlayer().getUniqueId());
         outline.hide(event.getPlayer().getUniqueId());
     }
 
