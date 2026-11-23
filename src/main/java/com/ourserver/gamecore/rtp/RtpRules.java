@@ -1,5 +1,7 @@
 package com.ourserver.gamecore.rtp;
 
+import com.ourserver.gamecore.travel.CombatTags;
+
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -9,7 +11,7 @@ import java.util.random.RandomGenerator;
 
 /**
  * The parts of {@code /rtp} that need no server: where to try, which blocks are safe to stand on,
- * and the per-player cooldown and combat tag. Times are epoch milliseconds.
+ * the farthest it may go inside the world border, and the per-player cooldown and combat tag. Times are epoch milliseconds.
  */
 final class RtpRules {
 
@@ -20,19 +22,25 @@ final class RtpRules {
     /** Distance from an active claim that a landing spot keeps. */
     static final int CLAIM_MARGIN = 8;
     static final int ATTEMPTS = 12;
+    /** Blocks a landing spot keeps from the world border. */
+    static final int BORDER_MARGIN = 32;
 
     private final RtpSettings settings;
+    private final CombatTags combat;
     private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastHit = new ConcurrentHashMap<>();
 
-    RtpRules(RtpSettings settings) {
+    RtpRules(RtpSettings settings, CombatTags combat) {
         this.settings = settings;
+        this.combat = combat;
     }
 
     /** A point in the ring between the two radii around the spawn, evenly spread over its area. */
     static int[] pick(RtpSettings settings, int spawnX, int spawnZ, RandomGenerator random) {
-        double min = settings.minRadius();
-        double max = settings.maxRadius();
+        return pick(settings.minRadius(), settings.maxRadius(), spawnX, spawnZ, random);
+    }
+
+    /** The same, between {@code min} and {@code max} blocks. */
+    static int[] pick(double min, double max, int spawnX, int spawnZ, RandomGenerator random) {
         double radius = Math.sqrt(min * min + random.nextDouble() * (max * max - min * min));
         double angle = random.nextDouble() * 2 * Math.PI;
         return new int[]{spawnX + (int) Math.floor(radius * Math.cos(angle)),
@@ -47,10 +55,9 @@ final class RtpRules {
 
     /** What still blocks a teleport now, or empty if the player may go. */
     Optional<String> blocked(UUID player, long now) {
-        Long hit = lastHit.get(player);
-        if (hit != null && now - hit < settings.combat().toMillis()) {
-            long seconds = Math.max(1, (settings.combat().toMillis() - (now - hit) + 999) / 1000);
-            return Optional.of("You were hit by a player. Wait " + seconds + " s before using /rtp.");
+        var fighting = combat.secondsLeft(player, now, settings.combat());
+        if (fighting.isPresent()) {
+            return Optional.of("You were hit by a player. Wait " + fighting.getAsLong() + " s before using /rtp.");
         }
         Long used = lastUse.get(player);
         if (used != null && now - used < settings.cooldown().toMillis()) {
@@ -64,8 +71,14 @@ final class RtpRules {
         lastUse.put(player, now);
     }
 
-    void hit(UUID player, long now) {
-        lastHit.put(player, now);
+    /**
+     * The farthest /rtp goes from the spawn inside a square border of {@code borderSize} blocks
+     * centred on it, keeping {@link #BORDER_MARGIN} blocks from the edge; never above the configured
+     * maximum.
+     */
+    static int effectiveMax(RtpSettings settings, double borderSize) {
+        long fromBorder = (long) Math.floor(borderSize / 2) - BORDER_MARGIN;
+        return (int) Math.max(0, Math.min(settings.maxRadius(), fromBorder));
     }
 
     static String format(long seconds) {

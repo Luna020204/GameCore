@@ -30,3 +30,6 @@ permissions:
   gamecore.rtp:
     description: Allows /rtp, a random teleport into the wild
     default: true
+  gamecore.home:
+    description: Allows /sethome to save a home and /home to go back to it
+    default: true
