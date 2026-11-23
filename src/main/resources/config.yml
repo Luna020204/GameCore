@@ -91,3 +91,9 @@ home:
   cooldown-seconds: 60
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
+
+preflight:
+  # /gccheck warns when Paper's anti-xray does not protect a world with ores (docs/anti-xray.md).
+  # List worlds that need no anti-xray here by name, for example a spawn island without ores.
+  # The End is never warned about. Anti-xray itself is set in Paper's own files, not here.
+  anti-xray-exempt-worlds: []

@@ -1,0 +1,30 @@
+# MS-109: Paper anti-xray for the nether.
+# Add this anticheat block to world/dimensions/minecraft/the_nether/paper-world.yml, below the
+# _version line Paper wrote. Keep _version as it is. Restart the server afterwards.
+# Ancient debris generates up to y 119, so max-block-height is 128.
+# Based on Paper's recommended engine-mode 2 configuration: https://docs.papermc.io/paper/anti-xray
+anticheat:
+  anti-xray:
+    enabled: true
+    engine-mode: 2
+    hidden-blocks:
+    - air
+    - ancient_debris
+    - bone_block
+    - glowstone
+    - magma_block
+    - nether_bricks
+    - nether_gold_ore
+    - nether_quartz_ore
+    - polished_blackstone_bricks
+    lava-obscures: false
+    max-block-height: 128
+    replacement-blocks:
+    - basalt
+    - blackstone
+    - gravel
+    - netherrack
+    - soul_sand
+    - soul_soil
+    update-radius: 2
+    use-permission: false
