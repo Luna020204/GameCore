@@ -66,6 +66,12 @@ performance:
   # and /gcperf shows the last minutes. A normal tick takes under 50 ms.
   stall-ms: 1000
 
+world:
+  # The side of a square world border, in blocks, centred on the overworld spawn and set on every
+  # start (256-59999968). The nether gets one eighth of it. 0 leaves the borders as they are.
+  # /rtp, claims and /sethome stay inside the border.
+  border-size: 6000
+
 claims:
   border:
     # /claim border on keeps the edges of nearby active claims visible (off by default; each
@@ -77,10 +83,20 @@ claims:
 
 rtp:
   # /rtp sends a player to a random safe surface spot in the overworld, between these distances
-  # (in blocks) from the world spawn, away from active claims.
+  # (in blocks) from the world spawn, away from active claims. The maximum shrinks to stay
+  # 32 blocks inside the world border.
   min-radius: 1000
   max-radius: 5000
   # Seconds between two uses by one player (0-86400).
   cooldown-seconds: 600
   # A player hit by another player within this many seconds cannot use /rtp (0-3600).
+  combat-seconds: 15
+
+home:
+  # /sethome <number> saves a home and /home <number> goes back to it (no number = home 1).
+  # /homes lists them. How many homes each player may save (1-20).
+  max-homes: 4
+  # Seconds between two uses of /home by one player (0-86400).
+  cooldown-seconds: 60
+  # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15

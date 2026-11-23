@@ -1,5 +1,6 @@
 package com.ourserver.gamecore.rtp;
 
+import com.ourserver.gamecore.travel.CombatTags;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -49,7 +50,7 @@ class RtpRulesTest {
 
     @Test
     void theCooldownCountsDownFromAUse() {
-        RtpRules rules = new RtpRules(DEFAULTS);
+        RtpRules rules = new RtpRules(DEFAULTS, new CombatTags());
 
         assertTrue(rules.blocked(PLAYER, NOW).isEmpty());
         rules.used(PLAYER, NOW);
@@ -60,12 +61,29 @@ class RtpRulesTest {
 
     @Test
     void aRecentHitBlocksTheTeleportFirst() {
-        RtpRules rules = new RtpRules(DEFAULTS);
-        rules.hit(PLAYER, NOW);
+        CombatTags combat = new CombatTags();
+        RtpRules rules = new RtpRules(DEFAULTS, combat);
+        combat.hit(PLAYER, NOW);
 
         assertEquals("You were hit by a player. Wait 15 s before using /rtp.", rules.blocked(PLAYER, NOW).orElseThrow());
         assertEquals("You were hit by a player. Wait 1 s before using /rtp.", rules.blocked(PLAYER, NOW + 14_500).orElseThrow());
         assertTrue(rules.blocked(PLAYER, NOW + 15_000).isEmpty());
+    }
+
+    @Test
+    void theWorldBorderShrinksTheFarthestDistance() {
+        assertEquals(2968, RtpRules.effectiveMax(DEFAULTS, 6000));
+        assertEquals(5000, RtpRules.effectiveMax(DEFAULTS, 59_999_968), "no border: the configured maximum");
+        assertEquals(0, RtpRules.effectiveMax(DEFAULTS, 32));
+    }
+
+    @Test
+    void picksWithinAShrunkRingStayInside() {
+        Random random = new Random(7);
+        for (int i = 0; i < 10_000; i++) {
+            int[] p = RtpRules.pick(1000, 2968, 0, 0, random);
+            assertTrue(Math.abs(p[0]) <= 2968 && Math.abs(p[1]) <= 2968, p[0] + ", " + p[1]);
+        }
     }
 
     @Test

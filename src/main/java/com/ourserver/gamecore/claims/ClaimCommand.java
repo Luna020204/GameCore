@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import com.ourserver.gamecore.travel.WorldBorders;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
@@ -15,6 +16,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -72,6 +74,8 @@ public final class ClaimCommand implements Listener {
     static final Component PROTECTED_ONLY = MINI_MESSAGE.deserialize(
             "<gold>This land is claimed and protected.\n<gray>Only its owner and members can see its details.");
     private static final Component FAILED = MINI_MESSAGE.deserialize("<red>Could not read claims. Please try again in a moment.");
+    private static final Component OUTSIDE_BORDER = MINI_MESSAGE.deserialize("<red>Part of this area is outside the"
+            + " world border. Move a corner inward with <white>/claim pos1</white> or <white>/claim pos2</white>.");
     private static final Component NEED_SELECTION =
             MINI_MESSAGE.deserialize("<yellow>Mark two corners in the same world first: /claim pos1 and /claim pos2.");
 
@@ -192,9 +196,25 @@ public final class ClaimCommand implements Listener {
                 Placeholder.unparsed("a", area == null ? "" : Long.toString(area.area())))));
         if (area != null) {
             outline.show(player, area, ClaimOutline.Kind.SELECTION);
+            if (outsideBorder(player, area)) {
+                return;
+            }
             awaiting.add(player.getUniqueId());
             player.sendMessage(prompt(area));
         }
+    }
+
+    /**
+     * Tells the player and returns true when part of {@code area} lies outside the world border:
+     * land there cannot be reached, so it cannot be claimed.
+     */
+    private boolean outsideBorder(Player player, ClaimArea area) {
+        World world = plugin.getServer().getWorld(area.world());
+        if (world == null || WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
+            return false;
+        }
+        player.sendMessage(OUTSIDE_BORDER);
+        return true;
     }
 
     /**
@@ -254,6 +274,13 @@ public final class ClaimCommand implements Listener {
         }
         Location here = player.getLocation();
         ClaimArea area = StarterVoucher.around(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
+        World world = here.getWorld();
+        if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>You are too close to the world border for a 32 × 32"
+                    + " claim here. Walk further in, or pick the corners yourself with <white>/claim pos1</white>"
+                    + " and <white>/claim pos2</white>."));
+            return;
+        }
         selections.put(player.getUniqueId(), new Selection(new Corner(area.world(), area.minX(), area.minZ()),
                 new Corner(area.world(), area.maxX(), area.maxZ())));
         outline.show(player, area, ClaimOutline.Kind.SELECTION);
@@ -353,6 +380,9 @@ public final class ClaimCommand implements Listener {
             player.sendMessage(NEED_SELECTION);
             return;
         }
+        if (outsideBorder(player, area)) {
+            return;
+        }
         if (!confirm) {
             player.sendMessage(MINI_MESSAGE.deserialize("<gold>Use your free starter claim on <a> blocks for 7 days?"
                             + "\n<gray>Up to " + ClaimService.STARTER_MAX_AREA + " blocks, once per account."
@@ -380,6 +410,9 @@ public final class ClaimCommand implements Listener {
         ClaimArea area = selection == null ? null : selection.area();
         if (area == null) {
             player.sendMessage(NEED_SELECTION);
+            return;
+        }
+        if (outsideBorder(player, area)) {
             return;
         }
         String price = ClaimPricing.price(area.area(), days).format();
@@ -480,6 +513,9 @@ public final class ClaimCommand implements Listener {
         ClaimArea area = selection == null ? null : selection.area();
         if (area == null) {
             admin.sendMessage(NEED_SELECTION);
+            return;
+        }
+        if (outsideBorder(admin, area)) {
             return;
         }
         OfflinePlayer owner = plugin.getServer().getOfflinePlayerIfCached(ownerName);
