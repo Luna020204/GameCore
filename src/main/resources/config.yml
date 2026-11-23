@@ -1,5 +1,8 @@
 # GameCore configuration. Restart the server after changing this file.
 
+# The server's name, shown in the welcome message new players see. Leave blank for none.
+server-name: Bonemeal SMP
+
 debug:
   # Development only. Enables the /gamecore item give|inspect admin test commands
   # and registers the test_custom_item definition. Keep false on production servers.
@@ -66,11 +69,27 @@ performance:
   # and /gcperf shows the last minutes. A normal tick takes under 50 ms.
   stall-ms: 1000
 
+claim-paper:
+  # The price of one Claim Paper in minor units (100 = 1 coin). One paper claims new land up to
+  # 32 x 32 for its first 7 days; after that the owner renews it with coins. Keep it above the
+  # 7-day renewal of 32 x 32 (1,291 coins), or a new claim is cheaper than renewing.
+  # New players get one free Starter Claim Voucher.
+  price-minor: 150000
+
 world:
   # The side of a square world border, in blocks, centred on the overworld spawn and set on every
   # start (256-59999968). The nether gets one eighth of it. 0 leaves the borders as they are.
   # /rtp, claims and /sethome stay inside the border.
   border-size: 6000
+
+claims:
+  border:
+    # /claim border on keeps the edges of nearby active claims visible (off by default; each
+    # player's choice is saved). Ticks between two drawings (5-100, 20 ticks = 1 second).
+    # A particle fades in about a second, so more than 20 makes the edges blink.
+    period-ticks: 10
+    # Claims reaching within this many blocks of the player are outlined (8-96).
+    radius: 48
 
 rtp:
   # /rtp sends a player to a random safe surface spot in the overworld, between these distances
@@ -91,6 +110,25 @@ home:
   cooldown-seconds: 60
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
+
+sidebar:
+  # The sidebar on the right of the screen: balance and claims (docs/sidebar.md).
+  # It only reads; a player without a wallet, or whose wallet cannot be read, sees "-".
+  # A player whose scoreboard another plugin has already set gets no sidebar.
+  enabled: true
+  # Seconds between two refreshes of every shown sidebar (1-60). Each refresh reads the balance of
+  # every player who shows one from the database, at most one read per player at a time.
+  refresh-seconds: 4
+  # The title and the last line, in MiniMessage. An empty footer ("") leaves it out.
+  title: "<gold><bold>BONEMEAL"
+  footer: "<gray>SURVIVAL SMP"
+  show:
+    # Balance: the player's wallet balance in coins.
+    balance: true
+    # Claims: how many active claims the player owns.
+    claims: true
+    # Expires: time until the first of those claims expires.
+    claim-expiry: false
 
 preflight:
   # /gccheck warns when Paper's anti-xray does not protect a world with ores (docs/anti-xray.md).

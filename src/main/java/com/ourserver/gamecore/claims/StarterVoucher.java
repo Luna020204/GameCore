@@ -29,9 +29,9 @@ import java.util.logging.Level;
 
 /**
  * The Starter Claim Voucher item (GDD 2.3 "무료 Starter Claim Voucher 1회/계정"): a paper a player
- * gets once while their free starter claim is unused. Right-clicking it uses the starter claim on
- * the current selection, or, with none, shows a 32 × 32 outline that follows the player until they
- * pick a spot.
+ * gets once while their free starter claim is unused. It works like a free {@link ClaimPaper}:
+ * right-clicking it claims the current selection, or, with none, shows a 32 × 32 outline that
+ * follows the player until they pick a spot.
  *
  * <p>The voucher only makes the starter claim easy to find; the database still allows one starter
  * claim per account, so a copied or traded voucher grants nothing more. Each voucher names its
@@ -147,6 +147,18 @@ public final class StarterVoucher implements Listener {
                 return;
             }
         }
+    }
+
+    /** Whether the player carries a voucher made out to them. */
+    boolean holdsOwn(Player player) {
+        String id = player.getUniqueId().toString();
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (isVoucher(item) && id.equals(item.getItemMeta().getPersistentDataContainer()
+                    .get(ownerKey, PersistentDataType.STRING))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isVoucher(ItemStack item) {

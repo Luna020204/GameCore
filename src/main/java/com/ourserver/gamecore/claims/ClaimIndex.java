@@ -74,6 +74,42 @@ public final class ClaimIndex {
         return found[0];
     }
 
+    /**
+     * The claims active at {@code now} that reach into the square of {@code radius} blocks around this
+     * block column, each once, nearest first.
+     */
+    public List<ActiveClaim> near(UUID world, int x, int z, int radius, long now) {
+        if (radius < 0) {
+            throw new IllegalArgumentException("radius must not be negative: " + radius);
+        }
+        Map<UUID, ActiveClaim> found = new java.util.LinkedHashMap<>();
+        for (int cx = (x - radius) >> 4; cx <= (x + radius) >> 4; cx++) {
+            for (int cz = (z - radius) >> 4; cz <= (z + radius) >> 4; cz++) {
+                List<ActiveClaim> candidates = byChunk.get(new ChunkKey(world, cx, cz));
+                if (candidates == null) {
+                    continue;
+                }
+                for (ActiveClaim candidate : candidates) {
+                    ClaimArea area = candidate.claim().area();
+                    if (candidate.claim().isActiveAt(now) && area.world().equals(world)
+                            && distance(area, x, z) <= radius) {
+                        found.putIfAbsent(candidate.claim().claimId(), candidate);
+                    }
+                }
+            }
+        }
+        return found.values().stream()
+                .sorted(java.util.Comparator.comparingLong(active -> distance(active.claim().area(), x, z)))
+                .toList();
+    }
+
+    // Blocks from the column to the nearest column of the area along the farther axis; 0 inside it.
+    private static long distance(ClaimArea area, int x, int z) {
+        long dx = Math.max(0, Math.max((long) area.minX() - x, (long) x - area.maxX()));
+        long dz = Math.max(0, Math.max((long) area.minZ() - z, (long) z - area.maxZ()));
+        return Math.max(dx, dz);
+    }
+
     /** A claim by ID, active or not, if it was loaded or created since startup. */
     public Optional<ActiveClaim> byId(UUID claimId) {
         return Optional.ofNullable(byId.get(claimId));

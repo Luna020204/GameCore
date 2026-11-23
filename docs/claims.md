@@ -10,7 +10,8 @@
 | `Claim` | 저장된 Claim: ID, 소유자, 영역, 생성·만료 시각 |
 | `ClaimRepository`, `SqliteClaimRepository` | `claims` 테이블 (패키지 내부) |
 | `ClaimService` | 생성(겹침 검사), 좌표의 활성 Claim 조회, 소유자의 Claim 목록 |
-| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `show`, `list`, `trust`, `untrust`, `admin create` |
+| `ClaimCommand` | `/claim pos1`, `pos2`, `info`, `show`, `border`, `list`, `trust`, `untrust`, `admin create` |
+| `ClaimBorders`, `ClaimBorderStore`, `ClaimBorderSettings` | `/claim border on\|off`: 주변 Claim 경계 상시 표시, `player_settings`(V10)에 저장, `claims.border` 설정 (MS-107) |
 | `ClaimOutline` | 선택 영역·Claim 경계를 그 플레이어에게만 파티클로 10초 동안 표시 |
 | `ClaimRole`, `ActiveClaim` | 역할(Owner/Manager/Member/Visitor)과 Claim+멤버 스냅샷 |
 | `ClaimIndex` | 메모리 Claim 색인. 블록 이벤트가 DB를 기다리지 않게 함 |
@@ -80,9 +81,9 @@ GDD의 확정 초기 테스트 요금입니다.
 | 30일 | 25% | 0.75 | 4,608 coin | 147,456 coin |
 
 - 정수로만 계산합니다(`0.20 × 배율 = 퍼센트 ÷ 500`). 기간은 3·7·30일 중 하나입니다.
-- **구매(`/claim buy <일수>`):** 선택 영역의 가격을 먼저 보여 주고, `/claim buy <일수> confirm`으로 결제합니다. Claim 생성 규칙(계정·한도·겹침) 확인과 저장, 지갑 차감(SINK, reason `claim.purchase`)이 **한 트랜잭션**입니다. 잔액이 부족하면 Claim도 원장도 바뀌지 않고, 규칙에 걸리면 돈이 빠지지 않습니다.
+- 위 요금은 이제 **갱신에만** 씁니다. 새 땅은 Claim Paper로 만들고 임대료가 없습니다(아래 "Claim Paper"). `ClaimService.buy`(reason `claim.purchase`)는 남아 있지만 플레이어 명령에서는 쓰지 않습니다.
 - **갱신(`/claim renew <일수>`):** 서 있는 Claim을 **현재 만료 시각부터** 연장합니다(지금부터가 아님). 소유자만, 활성 Claim만 갱신할 수 있습니다. 만료 시각 변경과 차감(reason `claim.renewal`)이 한 트랜잭션이고, 그 사이 만료됐으면 거절합니다. 갱신에는 기간 상한이 없습니다.
-- 구매·갱신은 Money Sink라서 돈이 경제에서 빠집니다(GDD 3.4).
+- 갱신과 Claim Paper 구매(reason `claim.paper`)는 Money Sink라서 돈이 경제에서 빠집니다(GDD 3.4).
 
 ### `WalletService.sinkWith` (economy)
 
@@ -90,11 +91,18 @@ GDD의 확정 초기 테스트 요금입니다.
 
 ## 스타터 Claim (GC-105, GDD 2.3)
 
-- 계정마다 **한 번**, 무료로 **최대 1,024블록², 7일** Claim을 만들 수 있습니다. `/claim starter`로 안내를 보고 `/claim starter confirm`으로 선택 영역에 씁니다.
+- 계정마다 **한 번**, 무료로 **최대 1,024블록², 7일** Claim을 만들 수 있습니다. 처음 접속할 때 받는 Starter Claim Voucher가 이 권리이고, 무료 Claim Paper처럼 씁니다. 바우처가 있으면 Claim Paper보다 먼저 쓰입니다.
 - 일반 Claim 규칙(계정, 한도 3개·32,768, 겹침)을 그대로 따릅니다. 스타터 Claim도 한도에 포함됩니다.
 - 쿠폰 사용 기록(`starter_vouchers`, V6)은 Claim 저장과 **같은 트랜잭션**입니다. Claim이 거절되면 쿠폰은 그대로 남습니다.
 - 사용 기록은 플레이어 UUID가 기본 키라서, 동시에 여러 번 신청해도 한 번만 성공합니다. Claim이 만료돼도 쿠폰은 다시 생기지 않습니다.
-- 스타터 Claim이 끝나면 `/claim renew`로 연장하거나 `/claim buy`로 새로 빌립니다.
+- 스타터 Claim이 끝나면 `/claim renew`로 연장하거나 Claim Paper로 새 땅을 만듭니다.
+
+## Claim Paper
+
+- 종이 한 장 = **최대 32×32(1,024블록²) 땅을 처음 7일**. 그 뒤에는 `/claim renew`로 임대료를 내고 연장합니다. `/claim paper`에서 가격을 보고 `/claim paper buy`로 삽니다(기본 1,500 coin, `claim-paper.price-minor`). 새 땅이 연장보다 싸지 않도록 32×32 7일 연장비(1,291 coin)보다 비싸게 둡니다.
+- 우클릭하면 `/claim here` 테두리가 따라다니고, **[Claim here]**를 누르면 그 자리가 바로 Claim됩니다. pos1/pos2로 고른 영역은 `/claim confirm`(또는 종이 우클릭)으로 Claim합니다.
+- 종이는 Claim을 저장하기 **전에** 가져가고, 규칙에 걸려 거절되거나 DB 오류가 나면 돌려줍니다. 그래서 그 사이에 버려서 두 번 쓸 수 없습니다.
+- 연장은 종이 없이 코인만 냅니다(위 갱신 요금). 종이는 조합 재료로 쓸 수 없습니다.
 
 ## 역할과 보호 (GC-103)
 
@@ -145,16 +153,18 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 |---|---|
 | `/claim pos1`, `/claim pos2` | 서 있는 블록을 모서리 1·2로 표시. 둘 다 같은 월드에 있으면 크기와 면적을 보여 주고, **선택 영역 경계를 노란 파티클로 10초 동안** 보여 줌. 접속을 끊으면 지워짐 |
 | `/claim show` | 서 있는 땅의 활성 Claim 경계를 10초 동안 파티클로 보여 줌. 역할이 있으면 초록, 없으면 빨강. 경계 위치만 보이고 소유자·만료 시각은 보이지 않음 |
+| `/claim border on\|off` | **기본 off.** 켜면 주변(`claims.border.radius`, 기본 48블록) 활성 Claim 경계를 계속 파티클로 보여 줌(`period-ticks`, 기본 10틱마다). 역할이 있으면 초록, 없으면 빨강, 가까운 순 최대 8개. 선택은 `player_settings`(V10)에 저장되어 재접속·재시작 뒤에도 유지. 인자 없이 `/claim border`는 현재 상태 |
 | `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim. 소유자·Manager·Member·관리자(`gamecore.admin`)에게는 소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버를 보여 줍니다. **그 밖의 플레이어에게는 "보호 중"이라는 사실만** 보여 줍니다(GDD 1.3: 만료 시각을 알면 약탈 시점을 잴 수 있음) |
 | `/claim list` | 내 활성 Claim 목록 |
 | `/claim trust <플레이어> manager\|member` | 소유자만. 서 있는 Claim에서 역할 부여·변경 |
 | `/claim untrust <플레이어>` | 소유자만. 역할 제거 |
-| `/claim starter` | 무료 스타터 Claim 안내. `confirm`을 붙이면 선택 영역에 사용(계정당 한 번) |
-| `/claim buy <3\|7\|30>` | 선택 영역 가격 확인. `confirm`을 붙이면 결제하고 생성 |
+| `/claim here [변]` | 정사각형 테두리(기본 32×32, 최대 32)가 나를 따라다님. `/claim place`(채팅 버튼)로 서 있는 자리를 Claim |
+| `/claim confirm` | 선택 영역(최대 1,024블록²)을 7일 동안 Claim. 바우처, 없으면 Claim Paper 1장 사용 |
+| `/claim paper` | Claim Paper 가격 확인. `buy`를 붙이면 구매 |
 | `/claim renew <3\|7\|30>` | 서 있는 Claim 갱신 가격 확인. `confirm`을 붙이면 결제하고 연장 |
-| `/claim admin create <소유자> <일수>` | 관리자(`gamecore.admin`)만. 내 선택 영역에 테스트용 Claim 생성(1~30일, 요금 없음) |
+| `/claim admin create <소유자> <일수>` | 관리자(`gamecore.admin`)만. pos1/pos2로 고른 영역에 크기 제한 없이 Claim 생성(1~30일, 종이·요금 없음). 스폰처럼 정사각형이 아니거나 큰 땅용 |
 
-플레이어는 `/claim starter`(무료, 한 번)나 `/claim buy`(유료)로 Claim을 만듭니다.
+플레이어는 Starter Claim Voucher(무료, 한 번)나 Claim Paper로 Claim을 만듭니다.
 
 ## `claims` 테이블 (V4)
 
@@ -191,3 +201,6 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 - `ClaimProtectionTest`: 역할별 판정(GC-003 실제 레지스트리), Claim 밖·만료 Claim 허용, 거부 이유, 다른 대상 타입 거부, 행동 ID, 색인(청크 경계·음수 좌표·다른 월드·만료·교체·재로드)
 - `ClaimServiceTest` 추가: 생성 즉시 색인 반영, 소유자만 역할 변경과 색인 갱신, 재시작 후 멤버 포함 색인 재구성, 만료 Claim은 색인에 안 올림
 - `ClaimOutlineTest`: 블록 바깥 모서리에 블록마다 한 점, 1블록 Claim의 네 모서리, 큰 Claim은 점 400개 이하로 줄이고 모서리 유지, 플레이어에게서 96블록 넘게 떨어진 변은 그리지 않음
+- `ClaimIndexNearTest`: 반경 안 활성 Claim만 가까운 순·한 번씩, 여러 청크에 걸친 Claim, 만료·다른 월드 제외, 음수 청크 경계, 역할별 색
+- `ClaimBorderStoreTest`: 선택 전 off, 마지막 선택 유지, 재시작 유지, 계정 없는 플레이어 거부, 0·1 외 값 거부
+- `ClaimBorderSettingsTest`: 기본값, 범위·정수 검증

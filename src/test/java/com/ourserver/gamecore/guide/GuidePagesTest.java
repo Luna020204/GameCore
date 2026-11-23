@@ -53,9 +53,9 @@ class GuidePagesTest {
     void theClaimPageUsesTheGamesOwnNumbers() {
         String text = plain(GuidePages.Topic.CLAIM);
 
-        assertTrue(text.contains("up to 1,024 blocks for 7 days, once per account"), text);
+        assertTrue(text.contains("claims land up to 32 × 32 (1,024 blocks) for 7 days. After that, renew it with coins"), text);
         assertTrue(text.contains("1,024 blocks cost 615 coins for 3 days, 1,291 coins for 7 and 4,608 coins for 30"), text);
-        assertTrue(text.contains("You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims, 32,768 blocks in total"));
+        assertTrue(text.contains("You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims."));
         assertTrue(text.contains("warned 24 hours before"));
         assertTrue(text.contains("again for 30 minutes"));
         assertEquals("615.00", ClaimPricing.price(1024, 3).format(), "the example above assumes these prices");
@@ -65,7 +65,6 @@ class GuidePagesTest {
     void commandArgumentsShowTheirAngleBrackets() {
         String claim = plain(GuidePages.Topic.CLAIM);
 
-        assertTrue(claim.contains("/claim buy <days> rents your selection for 3, 7 or 30 days."), claim);
         assertTrue(claim.contains("/claim trust <player> manager or member"), claim);
         assertTrue(claim.contains("/claim renew <days> (3, 7 or 30)"), claim);
         assertTrue(plain(GuidePages.Topic.TERMINAL).contains("/terminal recipient <player>"));
@@ -108,5 +107,10 @@ class GuidePagesTest {
     @Test
     void theFirstJoinHintNamesTheCommand() {
         assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).contains("/guide"));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).startsWith("Welcome! "));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin(" Bonemeal SMP "))
+                .startsWith("Welcome to Bonemeal SMP! Type /guide"));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin("<red>X"))
+                .startsWith("Welcome to <red>X!"), "the name is text, not MiniMessage");
     }
 }

@@ -1,10 +1,13 @@
 package com.ourserver.gamecore;
 
 import com.ourserver.gamecore.admin.AdminCommand;
+import com.ourserver.gamecore.claims.ClaimBorderSettings;
+import com.ourserver.gamecore.claims.ClaimBorders;
 import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
 import com.ourserver.gamecore.claims.ClaimProtectionListener;
+import com.ourserver.gamecore.claims.ClaimPaper;
 import com.ourserver.gamecore.claims.StarterVoucher;
 import com.ourserver.gamecore.command.BackupCommand;
 import com.ourserver.gamecore.command.BalanceCommand;
@@ -42,6 +45,8 @@ import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.report.LedgerAuditCommand;
 import com.ourserver.gamecore.rtp.RtpCommand;
 import com.ourserver.gamecore.rtp.RtpSettings;
+import com.ourserver.gamecore.sidebar.BalanceSidebar;
+import com.ourserver.gamecore.sidebar.SidebarSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
 import com.ourserver.gamecore.travel.CombatTags;
 import com.ourserver.gamecore.travel.HomeCommand;
@@ -64,6 +69,7 @@ public final class GameCore extends JavaPlugin {
     private PermissionRegistry permissions;
     private CustomItems customItems;
     private TerminalModule terminal;
+    private BalanceSidebar sidebar;
 
     @Override
     public void onEnable() {
@@ -106,6 +112,7 @@ public final class GameCore extends JavaPlugin {
         itemProviders.add(CompressionItems::registerItems);
         itemProviders.add(TerminalItems::registerItems);
         itemProviders.add(StarterVoucher::registerItems);
+        itemProviders.add(ClaimPaper::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }
@@ -139,11 +146,20 @@ public final class GameCore extends JavaPlugin {
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         getServer().getPluginManager().registerEvents(market.menuListener(), this);
-        ClaimCommand claim = new ClaimCommand(services.claims(), this);
+        // MS-107: /claim border on|off. Its timer is cancelled with every other task in onDisable.
+        ClaimBorders borders = new ClaimBorders(this, services.database(), services.claims().index(),
+                ClaimBorderSettings.parse(getConfig()::get));
+        ClaimCommand claim = new ClaimCommand(services.claims(), this, borders);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
         getServer().getPluginManager().registerEvents(claim, this);
+        getServer().getPluginManager().registerEvents(borders, this);
+        borders.start();
         // GDD 2.3: the Starter Claim Voucher item, given once and used by right-clicking.
-        getServer().getPluginManager().registerEvents(new StarterVoucher(this, customItems, services.claims(), claim), this);
+        StarterVoucher vouchers = new StarterVoucher(this, customItems, services.claims(), claim);
+        getServer().getPluginManager().registerEvents(vouchers, this);
+        // New claims need a voucher (the free starter) or a Claim Paper bought with coins.
+        getServer().getPluginManager().registerEvents(new ClaimPaper(this, customItems, services.wallets(), vouchers, claim,
+                ClaimPaper.price(getConfig()::get)), this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);
         // Its timer is cancelled with every other task in onDisable.
         ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);
@@ -162,7 +178,7 @@ public final class GameCore extends JavaPlugin {
         LedgerAuditCommand ledgerAudit = new LedgerAuditCommand(new LedgerAudit(services.database()), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> ledgerAudit.register(event.registrar()));
 
-        GuideCommand guide = new GuideCommand(this);
+        GuideCommand guide = new GuideCommand(this, getConfig().getString(GuideCommand.SERVER_NAME_KEY, ""));
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
         getServer().getPluginManager().registerEvents(guide, this);
 
@@ -208,6 +224,12 @@ public final class GameCore extends JavaPlugin {
         HomeCommand home = new HomeCommand(this, HomeSettings.parse(getConfig()::get), combat);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> home.register(event.registrar()));
 
+        // MS-108: balance and claims on the right of the screen. stop() in onDisable gives players
+        // the main scoreboard back.
+        sidebar = new BalanceSidebar(this, SidebarSettings.parse(getConfig()::get), services.wallets(),
+                services.claims().index());
+        sidebar.start();
+
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
     }
@@ -215,6 +237,10 @@ public final class GameCore extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (sidebar != null) {
+            sidebar.stop();
+            sidebar = null;
+        }
         if (terminal != null) {
             terminal.disable();
         }

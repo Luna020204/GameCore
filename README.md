@@ -222,6 +222,10 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 아직 잔액을 바꾸는 플레이어 명령은 없습니다. 자세한 동작은 [docs/economy.md](docs/economy.md#잔액-조회-명령-balance-bal-ms-62)에 있습니다.
 
+## 오른쪽 사이드바 (MS-108)
+
+접속한 플레이어 화면 오른쪽에 `BONEMEAL` 제목, `Balance`(지갑 잔액), `Claims`(소유한 활성 Claim 수), `SURVIVAL SMP`를 보여 줍니다. 4초마다(`sidebar.refresh-seconds`, 1~60) 갱신합니다. 잔액은 `/balance`와 같은 조회로 읽기만 하고, 지갑이 없거나 읽지 못하면 `-`로 보입니다. 다른 플러그인이 이미 스코어보드를 정한 플레이어에게는 보여 주지 않습니다. 켜고 끄기, 제목, 표시 항목은 `config.yml`의 `sidebar`에서 바꿉니다. 자세한 내용은 [docs/sidebar.md](docs/sidebar.md)에 있습니다.
+
 ## 안내 명령어 (`/guide`)
 
 신규 플레이어용 설명입니다(GDD 9.4 진행 흐름, 9.5 신규 유저의 오류 이해도). `/guide`는 핵심 루프 5단계를 보여 주고, `/guide claim|sell|condense|terminal`은 단계별 명령어와 규칙을 설명합니다. 처음 접속한 플레이어에게는 `/guide`를 알려 주는 한 줄을 한 번 보냅니다.
@@ -244,7 +248,7 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 ## Claim (GC-101~106)
 
-땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. `/claim buy <3|7|30>`로 선택 영역을 빌리고 `/claim renew`로 연장합니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 처음 한 번은 `/claim starter`로 1,024블록²까지 7일 무료 Claim을 만들 수 있습니다. 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고, `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. Claim Paper 한 장으로 최대 32×32 땅을 처음 7일 동안 Claim하고(종이 우클릭 → 원하는 곳에 서서 [Claim here]), `/claim paper`로 종이를 삽니다(기본 1,500 coin). 처음 접속하면 무료 Starter Claim Voucher를 한 장 받습니다. 연장은 `/claim renew`로 코인을 냅니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고(`/claim border on`이면 주변 Claim 경계가 계속 보이고, 이 선택은 저장됩니다), `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
 ## 관리자 도구 (`/gcadmin`)
 
@@ -306,6 +310,7 @@ OP(`gamecore.admin`)용입니다(GDD 1 합격 조건 "치명적 금전 복제 0�
 | `performance` | 틱 시간·멈춤 기록(`/gcperf`) |
 | `preflight` | 베타 설정 점검(`/gccheck`), Paper Anti-Xray 설정 점검(MS-109) |
 | `report` | 관리자용 경제 흐름 리포트(`/gcecon`) |
+| `sidebar` | 오른쪽 사이드바: 잔액, Claim 수(MS-108) |
 | `industry` | 고급 산업 장치(첫 베타 제외) |
 
 `GameCore`가 `JavaPlugin` 진입점이고, 플러그인 정보는 `src/main/resources/plugin.yml`에 있습니다. `${version}`은 빌드할 때 `gradle.properties`의 값으로 채워집니다.
