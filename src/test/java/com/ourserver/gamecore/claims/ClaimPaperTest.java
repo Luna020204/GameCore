@@ -31,7 +31,7 @@ class ClaimPaperTest {
         Component offer = ClaimPaper.offer(Money.ofMinor(10_000));
         String text = PlainTextComponentSerializer.plainText().serialize(offer);
 
-        assertTrue(text.contains("It costs 100.00 coins"), text);
+        assertTrue(text.contains("up to 32 × 32 for 7 days, with no rent. It costs 100.00 coins"), text);
         assertTrue(text.contains("[Buy 1 Claim Paper: 100.00 coins]"), text);
         ClickEvent click = offer.children().stream().map(Component::clickEvent).filter(java.util.Objects::nonNull)
                 .findFirst().orElseThrow();

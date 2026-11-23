@@ -28,40 +28,39 @@ class ClaimConfirmPromptTest {
     }
 
     @Test
-    void aStarterSizedAreaOffersTheStarterEveryRentalAndCancel() {
-        Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), true, true);
+    void withAPaperOneButtonClaimsIt() {
+        Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), false, true);
         String text = PlainTextComponentSerializer.plainText().serialize(prompt);
 
         assertTrue(text.startsWith("Claim this area? 32 × 32 = 1024 blocks"), text);
-        assertTrue(text.contains("[Free starter claim, 7 days] [3 days: 615.00 coins] [7 days: 1291.00 coins]"
-                + " [30 days: 4608.00 coins] [Cancel]"), text);
-        assertTrue(text.contains("Until you choose, the corners cannot be moved."), text);
-        assertEquals(List.of("/claim starter confirm", "/claim buy 3 confirm", "/claim buy 7 confirm",
-                "/claim buy 30 confirm", "/claim cancel"), commands(prompt));
+        assertTrue(text.contains("[Claim it for 7 days] [Cancel]"), text);
+        assertTrue(text.contains("uses up one Claim Paper. Until you choose, the corners cannot be moved."), text);
+        assertEquals(List.of("/claim confirm", "/claim cancel"), commands(prompt));
     }
 
     @Test
-    void withoutAPaperOnlyTheStarterAndABuyButtonAreOffered() {
-        Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), true, false);
+    void theVoucherIsUsedBeforeAPaper() {
+        String text = PlainTextComponentSerializer.plainText().serialize(
+                ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), true, true));
+
+        assertTrue(text.contains("uses up your Starter Claim Voucher"), text);
+    }
+
+    @Test
+    void withoutAPaperThereIsABuyButton() {
+        Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), false, false);
         String text = PlainTextComponentSerializer.plainText().serialize(prompt);
 
-        assertTrue(text.contains("Renting land needs a Claim Paper. [Buy a Claim Paper]"), text);
-        assertEquals(List.of("/claim starter confirm", "/claim cancel", "/claim paper"), commands(prompt));
+        assertTrue(text.contains("Claiming land needs a Claim Paper. [Buy a Claim Paper]"), text);
+        assertEquals(List.of("/claim cancel", "/claim paper"), commands(prompt));
     }
 
     @Test
-    void withoutTheVoucherThereIsNoStarterButton() {
-        Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 31, 31), false, true);
-
-        assertEquals(List.of("/claim buy 3 confirm", "/claim buy 7 confirm", "/claim buy 30 confirm", "/claim cancel"),
-                commands(prompt));
-    }
-
-    @Test
-    void anAreaTooBigForTheStarterLeavesItsButtonOut() {
+    void anAreaTooBigForOnePaperCannotBeClaimed() {
         Component prompt = ClaimCommand.prompt(ClaimArea.between(WORLD, 0, 0, 32, 31), true, true);
+        String text = PlainTextComponentSerializer.plainText().serialize(prompt);
 
-        assertEquals(List.of("/claim buy 3 confirm", "/claim buy 7 confirm", "/claim buy 30 confirm", "/claim cancel"),
-                commands(prompt));
+        assertTrue(text.contains("Too big: one Claim Paper covers up to 1024 blocks (32 × 32)."), text);
+        assertEquals(List.of("/claim cancel"), commands(prompt));
     }
 }

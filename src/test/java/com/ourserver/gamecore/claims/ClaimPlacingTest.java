@@ -41,10 +41,11 @@ class ClaimPlacingTest {
     }
 
     @Test
-    void theLargestSideFitsTheAreaAPlayerMayHold() {
+    void theLargestSideFitsOnePaper() {
         long side = ClaimCommand.MAX_SIDE;
-        assertTrue(side * side <= ClaimService.MAX_TOTAL_AREA);
-        assertTrue((side + 1) * (side + 1) > ClaimService.MAX_TOTAL_AREA);
+        assertEquals(32, side);
+        assertTrue(side * side <= ClaimCommand.PAPER_MAX_AREA);
+        assertTrue((side + 1) * (side + 1) > ClaimCommand.PAPER_MAX_AREA);
         assertTrue(ClaimCommand.SIDES.stream().allMatch(s -> s >= ClaimCommand.MIN_SIDE && s <= side));
     }
 
@@ -55,10 +56,10 @@ class ClaimPlacingTest {
 
         assertTrue(text.startsWith("A 32 × 32 claim outline now follows you."), text);
         assertTrue(text.contains("[Claim here] [Cancel]"), text);
-        assertTrue(text.contains("Size: [16] [32] [48] [64] [96] [128]"), text);
+        assertTrue(text.contains("Size: [16] [24] [32]"), text);
         assertFalse(text.contains("|"), "the game font draws | like l");
-        assertEquals(List.of("/claim place", "/claim cancel", "/claim here 16", "/claim here 48", "/claim here 64",
-                "/claim here 96", "/claim here 128"), commands(message), "the current size has no button");
+        assertEquals(List.of("/claim place", "/claim cancel", "/claim here 16", "/claim here 24"), commands(message),
+                "the current size has no button");
     }
 
     @Test
