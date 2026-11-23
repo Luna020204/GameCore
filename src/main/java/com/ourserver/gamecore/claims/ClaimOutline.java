@@ -1,5 +1,6 @@
 package com.ourserver.gamecore.claims;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.entity.Player;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Draws the edge of a rectangle in particles for one player for a few seconds (GDD 6.1: choosing
@@ -57,6 +59,41 @@ final class ClaimOutline {
                 return;
             }
             draw(viewer, area, kind);
+        }, 0L, PERIOD_TICKS);
+        shown.put(id, task);
+    }
+
+    /** What a following outline draws on one run: the area, its colour, and an action bar line. */
+    record Frame(ClaimArea area, Kind kind, Component actionBar) {
+    }
+
+    /**
+     * Redraws an outline every {@link #PERIOD_TICKS} for up to {@code ticks}, from {@code frame},
+     * which is asked again each time, so the outline can move with the player. A null frame stops it;
+     * running out of time stops it and calls {@code timedOut}.
+     */
+    void follow(Player player, int ticks, Function<Player, Frame> frame, Runnable timedOut) {
+        UUID id = player.getUniqueId();
+        hide(id);
+        int[] runs = {0};
+        BukkitTask task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            Player viewer = plugin.getServer().getPlayer(id);
+            if (viewer == null) {
+                hide(id);
+                return;
+            }
+            if (runs[0]++ * PERIOD_TICKS >= ticks) {
+                hide(id);
+                timedOut.run();
+                return;
+            }
+            Frame next = frame.apply(viewer);
+            if (next == null) {
+                hide(id);
+                return;
+            }
+            draw(viewer, next.area(), next.kind());
+            viewer.sendActionBar(next.actionBar());
         }, 0L, PERIOD_TICKS);
         shown.put(id, task);
     }

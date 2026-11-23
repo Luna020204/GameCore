@@ -63,8 +63,9 @@ public final class GuidePages {
     private static String claim() {
         long starterDays = ClaimService.STARTER_DURATION.toDays();
         return "<gold>Claims</gold>"
-                + "\n<gray>Stand on one corner and type <white>/claim pos1</white>, then the opposite corner and"
-                + " <white>/claim pos2</white>. A claim covers the full height."
+                + "\n<gray>Type <white>/claim here</white>: a 32 × 32 outline follows you. Stand where you want"
+                + " it and click <white>[Claim here]</white>. For other shapes, mark corners with"
+                + " <white>/claim pos1</white> and <white>/claim pos2</white>. A claim covers the full height."
                 + "\n<gray>Your first claim is free: <white>/claim starter</white> gives up to "
                 + number(ClaimService.STARTER_MAX_AREA) + " blocks for " + starterDays + " days, once per account."
                 + "\n<gray>After that, <white>/claim buy \\<days></white> rents your selection for 3, 7 or 30 days. "

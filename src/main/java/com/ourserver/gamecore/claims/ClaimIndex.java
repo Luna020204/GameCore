@@ -57,6 +57,23 @@ public final class ClaimIndex {
         return Optional.empty();
     }
 
+    /** Whether a claim active at {@code now} shares at least one block column with {@code area}. */
+    public boolean overlapsActive(ClaimArea area, long now) {
+        boolean[] found = {false};
+        forEachChunk(area, key -> {
+            List<ActiveClaim> candidates = byChunk.get(key);
+            if (!found[0] && candidates != null) {
+                for (ActiveClaim candidate : candidates) {
+                    if (candidate.claim().isActiveAt(now) && candidate.claim().area().overlaps(area)) {
+                        found[0] = true;
+                        return;
+                    }
+                }
+            }
+        });
+        return found[0];
+    }
+
     /** A claim by ID, active or not, if it was loaded or created since startup. */
     public Optional<ActiveClaim> byId(UUID claimId) {
         return Optional.ofNullable(byId.get(claimId));
