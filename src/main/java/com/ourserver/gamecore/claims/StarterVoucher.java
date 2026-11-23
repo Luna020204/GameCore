@@ -29,8 +29,9 @@ import java.util.logging.Level;
 
 /**
  * The Starter Claim Voucher item (GDD 2.3 "무료 Starter Claim Voucher 1회/계정"): a paper a player
- * gets once while their free starter claim is unused. Right-clicking it uses the starter claim on
- * the current selection, or, with none, proposes a 32 × 32 area around the player.
+ * gets once while their free starter claim is unused. It works like a free {@link ClaimPaper}:
+ * right-clicking it claims the current selection, or, with none, shows a 32 × 32 outline that
+ * follows the player until they pick a spot.
  *
  * <p>The voucher only makes the starter claim easy to find; the database still allows one starter
  * claim per account, so a copied or traded voucher grants nothing more. Each voucher names its
@@ -47,7 +48,7 @@ public final class StarterVoucher implements Listener {
                     Component.text("Starter Claim Voucher", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false),
                     Component.text("우클릭: 무료 Claim (최대 1,024블록, 7일)", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("범위를 안 골랐으면 내 주변 32×32를 제안해요", NamedTextColor.DARK_GRAY)
+                    Component.text("범위를 안 골랐으면 32×32 가이드가 따라다녀요", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false))
                     .withEnchantGlint());
 
@@ -78,7 +79,7 @@ public final class StarterVoucher implements Listener {
 
     /** The area proposed around a player who uses the voucher with nothing selected. */
     static ClaimArea around(UUID world, int x, int z) {
-        return ClaimArea.between(world, x - HALF_SIDE, z - HALF_SIDE, x + HALF_SIDE - 1, z + HALF_SIDE - 1);
+        return ClaimCommand.square(world, x, z, 2 * HALF_SIDE);
     }
 
     @EventHandler
@@ -146,6 +147,18 @@ public final class StarterVoucher implements Listener {
                 return;
             }
         }
+    }
+
+    /** Whether the player carries a voucher made out to them. */
+    boolean holdsOwn(Player player) {
+        String id = player.getUniqueId().toString();
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (isVoucher(item) && id.equals(item.getItemMeta().getPersistentDataContainer()
+                    .get(ownerKey, PersistentDataType.STRING))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isVoucher(ItemStack item) {

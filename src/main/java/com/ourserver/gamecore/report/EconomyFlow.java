@@ -20,7 +20,7 @@ record EconomyFlow(List<ReasonTotal> minted, List<ReasonTotal> sunk, List<Reason
     /** Reasons that pay a player for selling to the server. */
     static final Set<String> SALE_REASONS = Set.of("market.sell", "terminal.sell");
     /** Reasons that charge a player for a claim. */
-    static final Set<String> CLAIM_REASONS = Set.of("claim.purchase", "claim.renewal");
+    static final Set<String> CLAIM_REASONS = Set.of("claim.purchase", "claim.renewal", "claim.paper");
     /** Admin adjustments (GDD 6.2) are kept apart from what play produced. */
     static final String ADMIN_PREFIX = "admin.";
 

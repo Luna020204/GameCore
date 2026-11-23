@@ -24,7 +24,7 @@ final class EconomyFlowQuery {
                     + " AND reason IN ('market.sell', 'terminal.sell') GROUP BY to_uuid";
     private static final String CLAIM_SPEND =
             "SELECT from_uuid, SUM(amount_minor) FROM ledger_entries WHERE created_at >= ? AND from_uuid IS NOT NULL"
-                    + " AND reason IN ('claim.purchase', 'claim.renewal') GROUP BY from_uuid";
+                    + " AND reason IN ('claim.purchase', 'claim.renewal', 'claim.paper') GROUP BY from_uuid";
     private static final String NAME = "SELECT last_known_name FROM players WHERE player_uuid = ?";
 
     private EconomyFlowQuery() {

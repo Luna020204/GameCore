@@ -43,22 +43,25 @@ import java.util.logging.Level;
  * {@code /claim} (GC-101; the GDD's claim UI is not decided yet, GDD 10.3).
  *
  * <ul>
- *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand. The
- *       selection is kept until you log out.</li>
+ *   <li>{@code /claim here [side]}: a square outline (32 × 32 unless another side is given)
+ *       follows you; {@code /claim place} (or its chat button) picks the square where you stand
+ *       and asks how to claim it.</li>
+ *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand, for any
+ *       rectangle. The selection is kept until you log out.</li>
  *   <li>{@code /claim info}: the claim you are standing in.</li>
  *   <li>{@code /claim list}: your claims.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
  *       gives or takes a role in the claim they stand in (GC-103).</li>
- *   <li>{@code /claim starter}: your free 7-day claim of up to 1,024 blocks on your selection,
- *       once per account (GC-105); {@code confirm} uses it.</li>
- *   <li>{@code /claim buy <3|7|30>}: rent your selection; shows the price, then
- *       {@code /claim buy <days> confirm} pays and creates it (GC-104).</li>
+ *   <li>{@code /claim confirm}: claims your selection for its first 7 days, using up your Starter
+ *       Claim Voucher (the free claim, once per account, GC-105) or else one Claim Paper. One paper
+ *       covers up to 32 × 32. {@code /claim place} does the same for the square where you stand.</li>
+ *   <li>{@code /claim paper}: the price of a Claim Paper; {@code /claim paper buy} pays for one.</li>
  *   <li>{@code /claim renew <3|7|30>}: extend the claim you stand in from its current expiry; also
  *       shows the price first, then {@code confirm}.</li>
  *   <li>{@code /claim border on|off}: always show the edges of nearby claims, kept across logins
  *       (MS-107, {@link ClaimBorders}).</li>
- *   <li>{@code /claim admin create <owner> <days>}: admins only, creates a claim on your selection
- *       for testing. Players get claims through the starter voucher and payment (GC-104, GC-105).</li>
+ *   <li>{@code /claim admin create <owner> <days>}: admins only, creates a claim of any size on your
+ *       selection, without a paper.</li>
  * </ul>
  */
 public final class ClaimCommand implements Listener {
@@ -66,6 +69,19 @@ public final class ClaimCommand implements Listener {
     public static final String PERMISSION = "gamecore.claim";
     static final String ADMIN_PERMISSION = "gamecore.admin";
     public static final String NAME = "claim";
+    /** The side of the square {@code /claim here} shows first: the largest starter claim. */
+    static final int DEFAULT_SIDE = 32;
+    static final int MIN_SIDE = 4;
+    /** The most one Claim Paper (or the Starter Claim Voucher) covers: 32 × 32. */
+    static final long PAPER_MAX_AREA = ClaimService.STARTER_MAX_AREA;
+    /** How long a claim made with a paper lasts. Renewing it costs coins. */
+    static final Duration PAPER_DURATION = ClaimService.STARTER_DURATION;
+    /** The largest square one paper covers. */
+    static final int MAX_SIDE = (int) Math.sqrt(PAPER_MAX_AREA);
+    /** The sides offered as buttons. */
+    static final List<Integer> SIDES = List.of(16, 24, 32);
+    /** How long the outline follows the player before they have to start again: 3 minutes. */
+    static final int PLACE_TICKS = 3 * 60 * 20;
     public static final String DESCRIPTION = "Selects areas and shows land claims";
 
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
@@ -84,7 +100,10 @@ public final class ClaimCommand implements Listener {
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
     // Players asked "claim this area?" whose answer is pending. Their selection cannot change until they answer.
     private final Set<UUID> awaiting = ConcurrentHashMap.newKeySet();
+    // Players whose square outline follows them (/claim here), with its side.
+    private final Map<UUID, Integer> placing = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> starterUsed = id -> { };
+    private volatile ClaimTickets tickets = ClaimTickets.NONE;
     private final ClaimOutline outline;
     // MS-107: /claim border on|off, or null when the command is built without it.
     private final ClaimBorders borders;
@@ -108,25 +127,22 @@ public final class ClaimCommand implements Listener {
         com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
                 .executes(context -> withPlayer(context, this::info))
+                .then(Commands.literal("here")
+                        .executes(context -> withPlayer(context, player -> startPlacing(player, DEFAULT_SIDE)))
+                        .then(Commands.argument("side", IntegerArgumentType.integer(MIN_SIDE, MAX_SIDE))
+                                .executes(context -> withPlayer(context, player -> startPlacing(player,
+                                        IntegerArgumentType.getInteger(context, "side"))))))
+                .then(Commands.literal("place").executes(context -> withPlayer(context, this::place)))
                 .then(Commands.literal("pos1").executes(context -> withPlayer(context, player -> mark(player, true))))
                 .then(Commands.literal("pos2").executes(context -> withPlayer(context, player -> mark(player, false))))
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("show").executes(context -> withPlayer(context, this::show)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
                 .then(Commands.literal("cancel").executes(context -> withPlayer(context, this::cancel)))
-                .then(Commands.literal("starter")
-                        .executes(context -> withPlayer(context, player -> starter(player, false)))
-                        .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> starter(player, true)))))
-                .then(Commands.literal("buy")
-                        .then(Commands.argument("days", IntegerArgumentType.integer(1, 30))
-                                .suggests((context, builder) -> {
-                                    ClaimPricing.DURATIONS.forEach(days -> builder.suggest(days));
-                                    return builder.buildFuture();
-                                })
-                                .executes(context -> withPlayer(context, player -> buy(player,
-                                        IntegerArgumentType.getInteger(context, "days"), false)))
-                                .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> buy(player,
-                                        IntegerArgumentType.getInteger(context, "days"), true))))))
+                .then(Commands.literal("paper")
+                        .executes(context -> withPlayer(context, player -> tickets.buyPaper(player, false)))
+                        .then(Commands.literal("buy").executes(context -> withPlayer(context, player -> tickets.buyPaper(player, true)))))
+                .then(Commands.literal("confirm").executes(context -> withPlayer(context, this::confirm)))
                 .then(Commands.literal("renew")
                         .then(Commands.argument("days", IntegerArgumentType.integer(1, 30))
                                 .suggests((context, builder) -> {
@@ -178,6 +194,7 @@ public final class ClaimCommand implements Listener {
                     + " above, or type <white>/claim cancel</white> to choose another area."));
             return;
         }
+        placing.remove(player.getUniqueId());
         Location here = player.getLocation();
         Corner corner = new Corner(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
         Selection selection = selections.merge(player.getUniqueId(),
@@ -200,7 +217,7 @@ public final class ClaimCommand implements Listener {
                 return;
             }
             awaiting.add(player.getUniqueId());
-            player.sendMessage(prompt(area));
+            player.sendMessage(prompt(player, area));
         }
     }
 
@@ -217,29 +234,132 @@ public final class ClaimCommand implements Listener {
         return true;
     }
 
+    /** The {@code side} × {@code side} square around the block column x, z (the centre rounds down). */
+    static ClaimArea square(UUID world, int x, int z, int side) {
+        int low = side / 2;
+        return ClaimArea.between(world, x - low, z - low, x - low + side - 1, z - low + side - 1);
+    }
+
+    private void startPlacing(Player player, int side) {
+        UUID id = player.getUniqueId();
+        if (awaiting.contains(id)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Your selection is waiting for an answer. Pick an option"
+                    + " above, or type <white>/claim cancel</white> to choose another area."));
+            return;
+        }
+        selections.remove(id);
+        placing.put(id, side);
+        outline.follow(player, PLACE_TICKS, viewer -> placingFrame(viewer, side), () -> {
+            if (placing.remove(id, side)) {
+                Player online = plugin.getServer().getPlayer(id);
+                if (online != null) {
+                    online.sendMessage(MINI_MESSAGE.deserialize("<gray>The claim outline timed out. Type"
+                            + " <white>/claim here</white> to show it again."));
+                }
+            }
+        });
+        player.sendMessage(placingMessage(side));
+    }
+
+    // While placing: the square where the player stands now, green if it can be claimed, red if not.
+    private ClaimOutline.Frame placingFrame(Player viewer, int side) {
+        if (!Integer.valueOf(side).equals(placing.get(viewer.getUniqueId()))) {
+            return null;
+        }
+        Location here = viewer.getLocation();
+        ClaimArea area = square(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(), side);
+        String problem = problem(here.getWorld(), area);
+        String size = side + " × " + side + " = " + area.area() + " blocks";
+        Component bar = problem == null
+                ? MINI_MESSAGE.deserialize("<green>" + size + " - can be claimed here. Click <white>[Claim here]</white> in chat.")
+                : MINI_MESSAGE.deserialize("<red>" + size + " - " + problem);
+        return new ClaimOutline.Frame(area, problem == null ? ClaimOutline.Kind.OWN_CLAIM : ClaimOutline.Kind.OTHER_CLAIM, bar);
+    }
+
+    // Why the area cannot be claimed as it is, or null if nothing known stops it.
+    private String problem(World world, ClaimArea area) {
+        if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
+            return "part of it is outside the world border";
+        }
+        if (claims.index().overlapsActive(area, System.currentTimeMillis())) {
+            return "it overlaps another claim";
+        }
+        return null;
+    }
+
+    /** The chat message shown when the outline starts following: claim, size and cancel buttons. */
+    static Component placingMessage(int side) {
+        Component sizes = Component.empty();
+        for (int option : SIDES) {
+            sizes = sizes.append(option == side
+                    ? Component.text("[" + option + "]", NamedTextColor.WHITE)
+                    : button("[" + option + "]", NamedTextColor.GRAY, "/claim here " + option,
+                    "Show " + option + " × " + option + " = " + ((long) option * option) + " blocks"))
+                    .append(Component.space());
+        }
+        return MINI_MESSAGE.deserialize("<gold>A " + side + " × " + side + " claim outline now follows you.</gold>"
+                        + "<newline><gray>Walk until it sits where you want it. Green means it can be claimed there.")
+                .appendNewline()
+                .append(button("[Claim here]", NamedTextColor.GREEN, "/claim place", "Pick the square where you stand now"))
+                .append(Component.space())
+                .append(button("[Cancel]", NamedTextColor.RED, "/claim cancel", "Stop showing the outline"))
+                .appendNewline()
+                .append(Component.text("Size: ", NamedTextColor.GRAY)).append(sizes)
+                .appendNewline()
+                .append(MINI_MESSAGE.deserialize("<dark_gray>Clicking claims it for 7 days and uses up one Claim Paper."
+                        + " After 7 days, renew it with coins."));
+    }
+
+    private void place(Player player) {
+        UUID id = player.getUniqueId();
+        Integer side = placing.get(id);
+        if (side == null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Type <white>/claim here</white> first to show the"
+                    + " claim outline, then stand where you want it."));
+            return;
+        }
+        Location here = player.getLocation();
+        ClaimArea area = square(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(), side);
+        String problem = problem(here.getWorld(), area);
+        if (problem != null) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>Not here: <reason>. Move and click"
+                    + " <white>[Claim here]</white> again.", Placeholder.unparsed("reason", problem)));
+            return;
+        }
+        placing.remove(id);
+        outline.show(player, area, ClaimOutline.Kind.SELECTION);
+        claimWithPaper(player, area);
+    }
+
     /**
-     * "Claim this area?" with one button per way to claim it and a cancel button. A button runs the
-     * confirmed command, so clicking it is the confirmation. The starter button is left out when the
-     * area is too big for a starter claim.
+     * "Claim this area?" after the second corner. With a voucher or a paper and an area of at most
+     * {@link #PAPER_MAX_AREA}, one button claims it at once; otherwise the prompt says what is missing.
      */
-    static Component prompt(ClaimArea area) {
+    static Component prompt(ClaimArea area, boolean voucher, boolean paper) {
         Component text = MINI_MESSAGE.deserialize("<gold>Claim this area?</gold> <white><w> × <l> = <a> blocks</white>",
                 TagResolver.resolver(Placeholder.unparsed("w", Long.toString(area.width())),
                         Placeholder.unparsed("l", Long.toString(area.length())),
                         Placeholder.unparsed("a", Long.toString(area.area()))));
-        Component buttons = Component.empty();
-        if (area.area() <= ClaimService.STARTER_MAX_AREA) {
-            buttons = buttons.append(button("[Free starter claim, 7 days]", NamedTextColor.GREEN, "/claim starter confirm",
-                    "Use your free starter claim (once per account)")).append(Component.space());
+        Component cancel = button("[Cancel]", NamedTextColor.RED, "/claim cancel", "Clear this selection");
+        if (area.area() > PAPER_MAX_AREA) {
+            return text.appendNewline().append(cancel).appendNewline().append(MINI_MESSAGE.deserialize(
+                    "<red>Too big: one Claim Paper covers up to " + PAPER_MAX_AREA + " blocks (32 × 32)."));
         }
-        for (int days : ClaimPricing.DURATIONS) {
-            String price = ClaimPricing.price(area.area(), days).format();
-            buttons = buttons.append(button("[" + days + " days: " + price + " coins]", NamedTextColor.YELLOW,
-                    "/claim buy " + days + " confirm", "Pay " + price + " coins from your wallet now")).append(Component.space());
+        if (!voucher && !paper) {
+            return text.appendNewline().append(cancel).appendNewline().append(needPaper());
         }
-        buttons = buttons.append(button("[Cancel]", NamedTextColor.RED, "/claim cancel", "Clear this selection"));
-        return text.appendNewline().append(buttons).appendNewline().append(MINI_MESSAGE.deserialize(
-                "<gray>Clicking claims the land at once. Until you choose, the corners cannot be moved."));
+        String uses = voucher ? "your Starter Claim Voucher" : "one Claim Paper";
+        return text.appendNewline()
+                .append(button("[Claim it for 7 days]", NamedTextColor.GREEN, "/claim confirm", "Uses up " + uses + ". After 7 days, renew it with coins."))
+                .append(Component.space()).append(cancel)
+                .appendNewline().append(MINI_MESSAGE.deserialize("<gray>Clicking claims the land at once and uses up "
+                        + uses + ". Until you choose, the corners cannot be moved."));
+    }
+
+    /** "You need a Claim Paper" with a button that shows its price. */
+    static Component needPaper() {
+        return MINI_MESSAGE.deserialize("<yellow>Claiming land needs a Claim Paper. </yellow>")
+                .append(button("[Buy a Claim Paper]", NamedTextColor.AQUA, "/claim paper", "See the price of a Claim Paper"));
     }
 
     private static Component button(String label, NamedTextColor color, String command, String hover) {
@@ -250,11 +370,33 @@ public final class ClaimCommand implements Listener {
 
     private void cancel(Player player) {
         UUID id = player.getUniqueId();
-        boolean had = awaiting.remove(id) | selections.remove(id) != null;
+        boolean had = awaiting.remove(id) | selections.remove(id) != null | placing.remove(id) != null;
         outline.hide(id);
         player.sendMessage(MINI_MESSAGE.deserialize(had
-                ? "<gray>Selection cleared. Mark new corners with <white>/claim pos1</white> and <white>/claim pos2</white>."
+                ? "<gray>Selection cleared. Type <white>/claim here</white> to place a new one."
                 : "<gray>You have no selection."));
+    }
+
+    /** From now on new claims need the items {@code tickets} checks (GDD 2.3: claim papers). */
+    void useTickets(ClaimTickets tickets) {
+        this.tickets = Objects.requireNonNull(tickets, "tickets");
+    }
+
+    /**
+     * A Claim Paper or Starter Claim Voucher was right-clicked: claim the selection if there is one,
+     * or show the 32 × 32 outline that follows the player.
+     */
+    void usePaper(Player player) {
+        Selection selection = selections.get(player.getUniqueId());
+        if (selection != null && selection.area() != null) {
+            claimWithPaper(player, selection.area());
+            return;
+        }
+        startPlacing(player, DEFAULT_SIDE);
+    }
+
+    private Component prompt(Player player, ClaimArea area) {
+        return prompt(area, tickets.hasStarterVoucher(player), tickets.hasPaper(player));
     }
 
     /** Called on the main thread with the owner whenever a starter claim is created. */
@@ -262,30 +404,9 @@ public final class ClaimCommand implements Listener {
         starterUsed = Objects.requireNonNull(hook, "hook");
     }
 
-    /**
-     * A Starter Claim Voucher was right-clicked: use the starter claim on the selection, or with
-     * none, select 32 × 32 around the player and ask (GDD 2.3).
-     */
+    /** A Starter Claim Voucher was right-clicked: the same as a Claim Paper (GDD 2.3). */
     void useVoucher(Player player) {
-        Selection selection = selections.get(player.getUniqueId());
-        if (selection != null && selection.area() != null) {
-            starter(player, true);
-            return;
-        }
-        Location here = player.getLocation();
-        ClaimArea area = StarterVoucher.around(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
-        World world = here.getWorld();
-        if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<red>You are too close to the world border for a 32 × 32"
-                    + " claim here. Walk further in, or pick the corners yourself with <white>/claim pos1</white>"
-                    + " and <white>/claim pos2</white>."));
-            return;
-        }
-        selections.put(player.getUniqueId(), new Selection(new Corner(area.world(), area.minX(), area.minZ()),
-                new Corner(area.world(), area.maxX(), area.maxZ())));
-        outline.show(player, area, ClaimOutline.Kind.SELECTION);
-        awaiting.add(player.getUniqueId());
-        player.sendMessage(prompt(area));
+        usePaper(player);
     }
 
     // A claim was made from the selection: it is used up, so the corners are free again.
@@ -373,63 +494,92 @@ public final class ClaimCommand implements Listener {
         });
     }
 
-    private void starter(Player player, boolean confirm) {
+    // /claim confirm: the selection, claimed with a paper.
+    private void confirm(Player player) {
         Selection selection = selections.get(player.getUniqueId());
         ClaimArea area = selection == null ? null : selection.area();
         if (area == null) {
             player.sendMessage(NEED_SELECTION);
             return;
         }
+        claimWithPaper(player, area);
+    }
+
+    /**
+     * Claims {@code area} for {@link #PAPER_DURATION}; after that the owner renews it with coins. The player's own Starter Claim
+     * Voucher is used first (the free claim, once per account); otherwise one Claim Paper. The paper
+     * is taken before the claim is written and given back if it is refused, so it cannot be dropped
+     * in between and kept.
+     */
+    private void claimWithPaper(Player player, ClaimArea area) {
+        UUID id = player.getUniqueId();
         if (outsideBorder(player, area)) {
             return;
         }
-        if (!confirm) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Use your free starter claim on <a> blocks for 7 days?"
-                            + "\n<gray>Up to " + ClaimService.STARTER_MAX_AREA + " blocks, once per account."
-                            + " Type <white>/claim starter confirm</white> to use it.",
-                    Placeholder.unparsed("a", Long.toString(area.area()))));
+        if (area.area() > PAPER_MAX_AREA) {
+            player.sendMessage(rejected(id, "one Claim Paper covers up to " + PAPER_MAX_AREA + " blocks (32 × 32)."));
             return;
         }
-        UUID id = player.getUniqueId();
-        reply(claims.useStarter(id, area), id, result -> switch (result) {
-            case ClaimService.CreateResult.Created created -> {
-                finish(id);
-                starterUsed.accept(id);
-                yield describe("<green>Your starter claim is ready.", created.claim());
+        if (tickets.hasStarterVoucher(player)) {
+            reply(claims.useStarter(id, area), id, result -> switch (result) {
+                case ClaimService.CreateResult.Created created -> {
+                    finish(id);
+                    starterUsed.accept(id);
+                    yield describe("<green>Your land is claimed for 7 days. The voucher is used up.", created.claim());
+                }
+                case ClaimService.CreateResult.Rejected rejected -> {
+                    if (rejected.reason() == ClaimService.Rejection.STARTER_USED) {
+                        starterUsed.accept(id); // a stale voucher: take it, so a Claim Paper is used next time
+                    }
+                    yield rejected(id, explain(rejected.reason()));
+                }
+            });
+            return;
+        }
+        if (!tickets.takePaper(player)) {
+            player.sendMessage(needPaper());
+            return;
+        }
+        claims.create(id, area, PAPER_DURATION).whenComplete((result, failure) -> {
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> paperClaimDone(id, result, failure));
+            } catch (RuntimeException e) {
+                if (!(result instanceof ClaimService.CreateResult.Created)) {
+                    plugin.getLogger().severe("A Claim Paper of " + id + " was taken but no claim made while disabling; give one back by hand");
+                }
             }
-            case ClaimService.CreateResult.Rejected rejected -> rejected(id, explain(rejected.reason()));
         });
     }
 
-    private void buy(Player player, int days, boolean confirm) {
-        if (!ClaimPricing.DURATIONS.contains(days)) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<red>A claim is rented for 3, 7 or 30 days."));
-            return;
-        }
-        Selection selection = selections.get(player.getUniqueId());
-        ClaimArea area = selection == null ? null : selection.area();
-        if (area == null) {
-            player.sendMessage(NEED_SELECTION);
-            return;
-        }
-        if (outsideBorder(player, area)) {
-            return;
-        }
-        String price = ClaimPricing.price(area.area(), days).format();
-        if (!confirm) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Rent <a> blocks for <d> days: <white><p> coins</white>."
-                            + "\n<gray>Type <white>/claim buy <d> confirm</white> to pay.",
-                    TagResolver.resolver(Placeholder.unparsed("a", Long.toString(area.area())),
-                            Placeholder.unparsed("d", Integer.toString(days)), Placeholder.unparsed("p", price))));
-            return;
-        }
-        UUID id = player.getUniqueId();
-        reply(claims.buy(id, area, days), id, result -> {
-            if (result instanceof ClaimService.PurchaseResult.Paid) {
-                finish(id);
+    // Main thread. A refused or failed claim gives the paper back.
+    private void paperClaimDone(UUID id, ClaimService.CreateResult result, Throwable failure) {
+        Player player = plugin.getServer().getPlayer(id);
+        boolean created = failure == null && result instanceof ClaimService.CreateResult.Created;
+        if (!created) {
+            if (player == null) {
+                plugin.getLogger().warning("A Claim Paper of " + id + " was taken but no claim made, and they left; give one back by hand");
+            } else {
+                tickets.returnPaper(player);
             }
-            return purchaseMessage(result);
-        });
+        }
+        if (failure != null) {
+            plugin.getLogger().log(Level.WARNING, "/claim failed for " + id, failure);
+        }
+        if (player == null) {
+            return;
+        }
+        if (failure != null) {
+            player.sendMessage(FAILED);
+            return;
+        }
+        switch (result) {
+            case ClaimService.CreateResult.Created made -> {
+                finish(id);
+                player.sendMessage(describe("<green>Your land is claimed for 7 days. One Claim Paper is used up.", made.claim()));
+            }
+            case ClaimService.CreateResult.Rejected rejected ->
+                    player.sendMessage(rejected(id, explain(rejected.reason()) + " Your Claim Paper was given back."));
+        }
     }
 
     private void renew(Player player, int days, boolean confirm) {
@@ -593,6 +743,7 @@ public final class ClaimCommand implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         selections.remove(event.getPlayer().getUniqueId());
         awaiting.remove(event.getPlayer().getUniqueId());
+        placing.remove(event.getPlayer().getUniqueId());
         outline.hide(event.getPlayer().getUniqueId());
     }
 

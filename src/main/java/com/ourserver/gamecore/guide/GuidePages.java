@@ -61,24 +61,22 @@ public final class GuidePages {
     }
 
     private static String claim() {
-        long starterDays = ClaimService.STARTER_DURATION.toDays();
+        long days = ClaimService.STARTER_DURATION.toDays();
         return "<gold>Claims</gold>"
-                + "\n<gray>Stand on one corner and type <white>/claim pos1</white>, then the opposite corner and"
-                + " <white>/claim pos2</white>. A claim covers the full height."
-                + "\n<gray>Your first claim is free: <white>/claim starter</white> gives up to "
-                + number(ClaimService.STARTER_MAX_AREA) + " blocks for " + starterDays + " days, once per account."
-                + "\n<gray>After that, <white>/claim buy \\<days></white> rents your selection for 3, 7 or 30 days. "
-                + "For example " + number(EXAMPLE_AREA) + " blocks cost " + coins(EXAMPLE_AREA, 3) + " for 3 days, "
-                + coins(EXAMPLE_AREA, 7) + " for 7 and " + coins(EXAMPLE_AREA, 30) + " for 30."
-                + "\n<gray>You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims, "
-                + number(ClaimService.MAX_TOTAL_AREA) + " blocks in total."
+                + "\n<gray>A <white>Claim Paper</white> claims land up to 32 × 32 ("
+                + number(ClaimService.STARTER_MAX_AREA) + " blocks) for " + days + " days. After that, renew it with coins (below)."
+                + "\n<gray>Right-click it: an outline follows you. Stand where you want it and click"
+                + " <white>[Claim here]</white>. The paper is used up. A claim covers the full height."
+                + "\n<gray>New players get one free paper, the Starter Claim Voucher. Buy more with"
+                + " <white>/claim paper</white>. You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims."
                 + "\n<gray><white>/claim trust \\<player> manager</white> or <white>member</white> shares it. "
                 + "<white>/claim list</white> and <white>/claim info</white> show what you have."
                 + "\n<yellow>You are warned " + ClaimService.EXPIRY_WARNING.toHours() + " hours before a claim expires."
                 + " When it expires, protection ends at once and anyone may loot it.</yellow>"
                 + " <gray>Nobody, not even you, can claim that ground again for "
                 + ClaimService.LOCKOUT.toMinutes() + " minutes. Stand in it and type <white>/claim renew \\<days></white>"
-                + " (3, 7 or 30) in time.";
+                + " (3, 7 or 30) in time. For example " + number(EXAMPLE_AREA) + " blocks cost " + coins(EXAMPLE_AREA, 3)
+                + " for 3 days, " + coins(EXAMPLE_AREA, 7) + " for 7 and " + coins(EXAMPLE_AREA, 30) + " for 30.";
     }
 
     private static String sell() {
