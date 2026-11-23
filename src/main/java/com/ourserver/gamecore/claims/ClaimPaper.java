@@ -33,10 +33,10 @@ import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
- * The Claim Paper item: the right to rent one new claim. A player buys it with coins
- * ({@code /claim paper}), right-clicks it to show the claim outline, and it is used up when the rent
- * is paid. The rent itself is charged as before. The free starter claim needs the player's own
- * {@link StarterVoucher} instead, and renewing an existing claim needs neither.
+ * The Claim Paper item: one new claim of up to 32 × 32 for 7 days, with no rent. A player buys it
+ * with coins ({@code /claim paper}), right-clicks it to show the claim outline, and it is used up
+ * when the claim is made. The player's own {@link StarterVoucher} works the same way for free, once.
+ * Renewing a claim costs coins and needs no paper.
  */
 public final class ClaimPaper implements Listener, ClaimTickets {
 
@@ -46,9 +46,9 @@ public final class ClaimPaper implements Listener, ClaimTickets {
             1,
             CustomItemAppearance.of(
                     Component.text("Claim Paper", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
-                    Component.text("우클릭: Claim 가이드 표시 (새 땅 1곳)", NamedTextColor.GRAY)
+                    Component.text("우클릭: 32×32 땅을 7일 동안 Claim", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("땅을 빌릴 때 사용돼요. 임대료는 따로 내요", NamedTextColor.DARK_GRAY)
+                    Component.text("임대료 없음. 연장은 코인으로", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false))
                     .withEnchantGlint());
 
@@ -126,6 +126,12 @@ public final class ClaimPaper implements Listener, ClaimTickets {
     }
 
     @Override
+    public void returnPaper(Player player) {
+        Map<Integer, ItemStack> left = player.getInventory().addItem(items.factory().create(DEFINITION));
+        left.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+    }
+
+    @Override
     public void buyPaper(Player player, boolean confirm) {
         if (!confirm) {
             player.sendMessage(offer(price));
@@ -143,8 +149,8 @@ public final class ClaimPaper implements Listener, ClaimTickets {
 
     /** "A Claim Paper costs P coins" with a buy button. */
     static Component offer(Money price) {
-        return Component.text("A Claim Paper lets you rent one new piece of land. It costs " + price.format()
-                        + " coins; the rent is paid when you claim.", NamedTextColor.GOLD)
+        return Component.text("A Claim Paper claims land up to 32 × 32 for 7 days, with no rent. It costs "
+                        + price.format() + " coins.", NamedTextColor.GOLD)
                 .appendNewline()
                 .append(Component.text("[Buy 1 Claim Paper: " + price.format() + " coins]", NamedTextColor.GREEN)
                         .clickEvent(ClickEvent.runCommand("/claim paper buy"))
