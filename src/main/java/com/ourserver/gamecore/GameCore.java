@@ -222,6 +222,7 @@ public final class GameCore extends JavaPlugin {
         RtpCommand rtp = new RtpCommand(this, services.claims().index(), RtpSettings.parse(getConfig()::get), combat);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> rtp.register(event.registrar()));
         HomeCommand home = new HomeCommand(this, HomeSettings.parse(getConfig()::get), combat);
+        claim.useTeleporter(home::toClaim);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> home.register(event.registrar()));
 
         // MS-108: balance and claims on the right of the screen. stop() in onDisable gives players
