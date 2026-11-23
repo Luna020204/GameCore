@@ -3,6 +3,8 @@ package com.ourserver.gamecore.rtp;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ourserver.gamecore.claims.ClaimIndex;
+import com.ourserver.gamecore.travel.CombatTags;
+import com.ourserver.gamecore.travel.WorldBorders;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
@@ -12,11 +14,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Objects;
@@ -29,13 +26,14 @@ import java.util.logging.Level;
 
 /**
  * {@code /rtp}: a random safe spot on the surface of the overworld, between two distances from
- * the world spawn, away from active claims. A cooldown limits how often it is used, and a player
- * hit by another player shortly before cannot use it to escape a fight (GDD 2.2 PvP).
+ * the world spawn, inside the world border and away from active claims. A cooldown limits how
+ * often it is used, and a player hit by another player shortly before cannot use it to escape a
+ * fight (GDD 2.2 PvP).
  *
  * <p>Target chunks are loaded asynchronously and checked on the main thread; the cooldown is spent
  * only when the teleport happens.
  */
-public final class RtpCommand implements Listener {
+public final class RtpCommand {
 
     public static final String NAME = "rtp";
     public static final String PERMISSION = "gamecore.rtp";
@@ -47,11 +45,11 @@ public final class RtpCommand implements Listener {
     private final RtpRules rules;
     private final Set<UUID> searching = ConcurrentHashMap.newKeySet();
 
-    public RtpCommand(Plugin plugin, ClaimIndex claims, RtpSettings settings) {
+    public RtpCommand(Plugin plugin, ClaimIndex claims, RtpSettings settings, CombatTags combat) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.claims = Objects.requireNonNull(claims, "claims");
         this.settings = Objects.requireNonNull(settings, "settings");
-        this.rules = new RtpRules(settings);
+        this.rules = new RtpRules(settings, Objects.requireNonNull(combat, "combat"));
     }
 
     public void register(Commands registrar) {
@@ -83,18 +81,24 @@ public final class RtpCommand implements Listener {
             player.sendMessage(Component.text(blocked.get(), NamedTextColor.YELLOW));
             return 0;
         }
+        int max = RtpRules.effectiveMax(settings, world.getWorldBorder().getSize());
+        if (max <= settings.minRadius()) {
+            player.sendMessage(Component.text("The world border is too small for /rtp.", NamedTextColor.RED));
+            return 0;
+        }
         if (!searching.add(id)) {
             player.sendMessage(Component.text("Still looking for a place.", NamedTextColor.YELLOW));
             return 0;
         }
         player.sendMessage(Component.text("Looking for a safe place...", NamedTextColor.GRAY));
-        attempt(id, world, 1);
+        attempt(id, world, max, 1);
         return Command.SINGLE_SUCCESS;
     }
 
-    private void attempt(UUID id, World world, int attempt) {
+    private void attempt(UUID id, World world, int max, int attempt) {
         Location spawn = world.getSpawnLocation();
-        int[] target = RtpRules.pick(settings, spawn.getBlockX(), spawn.getBlockZ(), ThreadLocalRandom.current());
+        int[] target = RtpRules.pick(settings.minRadius(), max, spawn.getBlockX(), spawn.getBlockZ(),
+                ThreadLocalRandom.current());
         world.getChunkAtAsync(target[0] >> 4, target[1] >> 4).whenComplete((chunk, failure) -> {
             // Paper completes chunk futures on the main thread.
             Player player = plugin.getServer().getPlayer(id);
@@ -109,7 +113,7 @@ public final class RtpCommand implements Listener {
             if (spot.isPresent()) {
                 teleport(player, spot.get());
             } else if (attempt < RtpRules.ATTEMPTS) {
-                attempt(id, world, attempt + 1);
+                attempt(id, world, max, attempt + 1);
             } else {
                 searching.remove(id);
                 player.sendMessage(Component.text("Could not find a safe place. Try again.", NamedTextColor.RED));
@@ -119,8 +123,11 @@ public final class RtpCommand implements Listener {
 
     // Main thread, with the chunk loaded.
     private Optional<Location> check(World world, int x, int z) {
-        long now = System.currentTimeMillis();
         int m = RtpRules.CLAIM_MARGIN;
+        if (!WorldBorders.inside(world, x - m, z - m, x + m, z + m)) {
+            return Optional.empty();
+        }
+        long now = System.currentTimeMillis();
         for (int[] offset : new int[][]{{0, 0}, {m, m}, {m, -m}, {-m, m}, {-m, -m}}) {
             if (claims.at(world.getUID(), x + offset[0], z + offset[1], now).isPresent()) {
                 return Optional.empty();
@@ -153,22 +160,5 @@ public final class RtpCommand implements Listener {
                     + spot.getBlockZ() + ". You can use /rtp again in " + RtpRules.format(settings.cooldown().toSeconds())
                     + ".", NamedTextColor.GREEN));
         });
-    }
-
-    // A player hit by another player (directly or with a projectile) cannot /rtp for a while; nor can the attacker.
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    void onDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player victim)) {
-            return;
-        }
-        Player attacker = event.getDamager() instanceof Player direct ? direct
-                : event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter
-                ? shooter : null;
-        if (attacker == null || attacker.equals(victim)) {
-            return;
-        }
-        long now = System.currentTimeMillis();
-        rules.hit(victim.getUniqueId(), now);
-        rules.hit(attacker.getUniqueId(), now);
     }
 }

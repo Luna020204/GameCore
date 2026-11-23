@@ -42,6 +42,11 @@ import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.report.LedgerAuditCommand;
 import com.ourserver.gamecore.rtp.RtpCommand;
 import com.ourserver.gamecore.rtp.RtpSettings;
+import com.ourserver.gamecore.travel.BorderSettings;
+import com.ourserver.gamecore.travel.CombatTags;
+import com.ourserver.gamecore.travel.HomeCommand;
+import com.ourserver.gamecore.travel.HomeSettings;
+import com.ourserver.gamecore.travel.WorldBorders;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
@@ -194,9 +199,14 @@ public final class GameCore extends JavaPlugin {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> preflight.register(event.registrar()));
         preflight.checkAfterStartup();
 
-        RtpCommand rtp = new RtpCommand(this, services.claims().index(), RtpSettings.parse(getConfig()::get));
+        // The beta map is limited by a world border; /rtp, claims and /sethome stay inside it.
+        new WorldBorders(getServer(), BorderSettings.parse(getConfig()::get)).apply(getLogger());
+        CombatTags combat = new CombatTags();
+        getServer().getPluginManager().registerEvents(combat, this);
+        RtpCommand rtp = new RtpCommand(this, services.claims().index(), RtpSettings.parse(getConfig()::get), combat);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> rtp.register(event.registrar()));
-        getServer().getPluginManager().registerEvents(rtp, this);
+        HomeCommand home = new HomeCommand(this, HomeSettings.parse(getConfig()::get), combat);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> home.register(event.registrar()));
 
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
