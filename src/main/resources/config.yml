@@ -66,6 +66,11 @@ performance:
   # and /gcperf shows the last minutes. A normal tick takes under 50 ms.
   stall-ms: 1000
 
+claim-paper:
+  # The price of one Claim Paper in minor units (100 = 1 coin). Renting new land uses up one paper,
+  # and the rent is paid as well; the free starter claim needs the Starter Claim Voucher instead.
+  price-minor: 10000
+
 world:
   # The side of a square world border, in blocks, centred on the overworld spawn and set on every
   # start (256-59999968). The nether gets one eighth of it. 0 leaves the borders as they are.

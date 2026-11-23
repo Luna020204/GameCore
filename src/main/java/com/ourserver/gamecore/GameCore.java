@@ -5,6 +5,7 @@ import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
 import com.ourserver.gamecore.claims.ClaimProtectionListener;
+import com.ourserver.gamecore.claims.ClaimPaper;
 import com.ourserver.gamecore.claims.StarterVoucher;
 import com.ourserver.gamecore.command.BackupCommand;
 import com.ourserver.gamecore.command.BalanceCommand;
@@ -106,6 +107,7 @@ public final class GameCore extends JavaPlugin {
         itemProviders.add(CompressionItems::registerItems);
         itemProviders.add(TerminalItems::registerItems);
         itemProviders.add(StarterVoucher::registerItems);
+        itemProviders.add(ClaimPaper::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }
@@ -143,7 +145,11 @@ public final class GameCore extends JavaPlugin {
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
         getServer().getPluginManager().registerEvents(claim, this);
         // GDD 2.3: the Starter Claim Voucher item, given once and used by right-clicking.
-        getServer().getPluginManager().registerEvents(new StarterVoucher(this, customItems, services.claims(), claim), this);
+        StarterVoucher vouchers = new StarterVoucher(this, customItems, services.claims(), claim);
+        getServer().getPluginManager().registerEvents(vouchers, this);
+        // New claims need a voucher (the free starter) or a Claim Paper bought with coins.
+        getServer().getPluginManager().registerEvents(new ClaimPaper(this, customItems, services.wallets(), vouchers, claim,
+                ClaimPaper.price(getConfig()::get)), this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);
         // Its timer is cancelled with every other task in onDisable.
         ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);

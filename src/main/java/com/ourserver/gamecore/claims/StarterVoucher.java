@@ -149,6 +149,18 @@ public final class StarterVoucher implements Listener {
         }
     }
 
+    /** Whether the player carries a voucher made out to them. */
+    boolean holdsOwn(Player player) {
+        String id = player.getUniqueId().toString();
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (isVoucher(item) && id.equals(item.getItemMeta().getPersistentDataContainer()
+                    .get(ownerKey, PersistentDataType.STRING))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isVoucher(ItemStack item) {
         return item != null && !item.isEmpty() && items.identifier().identify(item) instanceof CustomItemIdentification.Valid valid
                 && valid.definition().equals(DEFINITION);

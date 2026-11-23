@@ -35,6 +35,7 @@ final class BalanceHistory {
             "terminal.sell", "Auto-Sell Terminal payout",
             "claim.purchase", "Claim purchase",
             "claim.renewal", "Claim renewal",
+            "claim.paper", "Claim Paper",
             "admin.grant", "Added by an admin",
             "admin.take", "Removed by an admin",
             "admin.reset", "Reset by an admin");
