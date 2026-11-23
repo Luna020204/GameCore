@@ -84,7 +84,9 @@ rtp:
   combat-seconds: 15
 
 home:
-  # /sethome saves one home per player; /home goes back to it.
+  # /sethome <number> saves a home and /home <number> goes back to it (no number = home 1).
+  # /homes lists them. How many homes each player may save (1-20).
+  max-homes: 4
   # Seconds between two uses of /home by one player (0-86400).
   cooldown-seconds: 60
   # A player hit by another player within this many seconds cannot use /home (0-3600).

@@ -54,6 +54,13 @@ class TravelRulesTest {
     }
 
     @Test
+    void homeOneKeepsTheKeyFromBeforeNumberedHomes() {
+        assertEquals("home", HomeCommand.keyName(1));
+        assertEquals("home_2", HomeCommand.keyName(2));
+        assertEquals("home_4", HomeCommand.keyName(4));
+    }
+
+    @Test
     void homeHasAMinuteCooldownAndAFightBlocksItFirst() {
         CombatTags combat = new CombatTags();
         HomeRules rules = new HomeRules(HomeSettings.parse(key -> null), combat);
@@ -72,9 +79,13 @@ class TravelRulesTest {
 
     @Test
     void homeSettingsHaveDefaultsAndRejectBadValues() {
-        assertEquals(new HomeSettings(Duration.ofSeconds(60), Duration.ofSeconds(15)), HomeSettings.parse(key -> null));
-        assertEquals(new HomeSettings(Duration.ZERO, Duration.ofSeconds(5)), HomeSettings.parse(Map.<String, Object>of(
-                HomeSettings.COOLDOWN_KEY, 0, HomeSettings.COMBAT_KEY, 5)::get));
+        assertEquals(new HomeSettings(Duration.ofSeconds(60), Duration.ofSeconds(15), 4), HomeSettings.parse(key -> null));
+        assertEquals(new HomeSettings(Duration.ZERO, Duration.ofSeconds(5), 8), HomeSettings.parse(Map.<String, Object>of(
+                HomeSettings.COOLDOWN_KEY, 0, HomeSettings.COMBAT_KEY, 5, HomeSettings.MAX_HOMES_KEY, 8)::get));
+        assertThrows(IllegalArgumentException.class, () -> HomeSettings.parse(Map.<String, Object>of(
+                HomeSettings.MAX_HOMES_KEY, 0)::get));
+        assertThrows(IllegalArgumentException.class, () -> HomeSettings.parse(Map.<String, Object>of(
+                HomeSettings.MAX_HOMES_KEY, 21)::get));
         assertThrows(IllegalArgumentException.class, () -> HomeSettings.parse(Map.<String, Object>of(
                 HomeSettings.COOLDOWN_KEY, -1)::get));
         assertThrows(IllegalArgumentException.class, () -> HomeSettings.parse(Map.<String, Object>of(
