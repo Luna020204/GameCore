@@ -72,8 +72,8 @@ public final class ClaimExpiryNotifier implements Listener {
         }
     }
 
-    /** {@code 23 hours}, {@code 45 minutes}, or {@code less than a minute}. */
-    static String timeLeft(long millis) {
+    /** {@code 23 hours}, {@code 45 minutes}, or {@code less than a minute}. Also used by the sidebar (MS-108). */
+    public static String timeLeft(long millis) {
         Duration left = Duration.ofMillis(Math.max(0, millis));
         if (left.toHours() >= 1) {
             return left.toHours() + (left.toHours() == 1 ? " hour" : " hours");

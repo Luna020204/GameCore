@@ -96,3 +96,22 @@ home:
   cooldown-seconds: 60
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
+
+sidebar:
+  # The sidebar on the right of the screen: balance and claims (docs/sidebar.md).
+  # It only reads; a player without a wallet, or whose wallet cannot be read, sees "-".
+  # A player whose scoreboard another plugin has already set gets no sidebar.
+  enabled: true
+  # Seconds between two refreshes of every shown sidebar (1-60). Each refresh reads the balance of
+  # every player who shows one from the database, at most one read per player at a time.
+  refresh-seconds: 4
+  # The title and the last line, in MiniMessage. An empty footer ("") leaves it out.
+  title: "<gold><bold>BONEMEAL"
+  footer: "<gray>SURVIVAL SMP"
+  show:
+    # Balance: the player's wallet balance in coins.
+    balance: true
+    # Claims: how many active claims the player owns.
+    claims: true
+    # Expires: time until the first of those claims expires.
+    claim-expiry: false
