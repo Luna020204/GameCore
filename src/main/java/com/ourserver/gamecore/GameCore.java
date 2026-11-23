@@ -1,6 +1,8 @@
 package com.ourserver.gamecore;
 
 import com.ourserver.gamecore.admin.AdminCommand;
+import com.ourserver.gamecore.claims.ClaimBorderSettings;
+import com.ourserver.gamecore.claims.ClaimBorders;
 import com.ourserver.gamecore.claims.ClaimCommand;
 import com.ourserver.gamecore.claims.ClaimExpiryNotifier;
 import com.ourserver.gamecore.claims.ClaimPolicies;
@@ -134,9 +136,14 @@ public final class GameCore extends JavaPlugin {
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         getServer().getPluginManager().registerEvents(market.menuListener(), this);
-        ClaimCommand claim = new ClaimCommand(services.claims(), this);
+        // MS-107: /claim border on|off. Its timer is cancelled with every other task in onDisable.
+        ClaimBorders borders = new ClaimBorders(this, services.database(), services.claims().index(),
+                ClaimBorderSettings.parse(getConfig()::get));
+        ClaimCommand claim = new ClaimCommand(services.claims(), this, borders);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> claim.register(event.registrar()));
         getServer().getPluginManager().registerEvents(claim, this);
+        getServer().getPluginManager().registerEvents(borders, this);
+        borders.start();
         // GDD 2.3: the Starter Claim Voucher item, given once and used by right-clicking.
         getServer().getPluginManager().registerEvents(new StarterVoucher(this, customItems, services.claims(), claim), this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);

@@ -68,7 +68,8 @@ final class ClaimOutline {
         }
     }
 
-    private static void draw(Player viewer, ClaimArea area, Kind kind) {
+    /** Draws the outline once, now. Also used by {@link ClaimBorders} for its always-on edges. */
+    static void draw(Player viewer, ClaimArea area, Kind kind) {
         double y = viewer.getLocation().getY() + 1.0;
         for (double[] point : points(area, viewer.getLocation().getX(), viewer.getLocation().getZ())) {
             viewer.spawnParticle(Particle.DUST, point[0], y, point[1], 1, 0, 0, 0, 0, kind.dust);
