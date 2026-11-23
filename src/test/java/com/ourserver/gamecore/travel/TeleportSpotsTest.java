@@ -47,4 +47,12 @@ class TeleportSpotsTest {
         assertFalse(TeleportSpots.safe("STONE", true, "AIR", true, "STONE", false));
         assertFalse(TeleportSpots.safe("STONE", true, "COBWEB", true, "AIR", true));
     }
+
+    @Test
+    void openWaterIsTheFallbackOverTheSea() {
+        assertTrue(TeleportSpots.safeOnWater("WATER", "AIR", true, "AIR", true));
+        assertFalse(TeleportSpots.safeOnWater("LAVA", "AIR", true, "AIR", true));
+        assertFalse(TeleportSpots.safeOnWater("WATER", "WATER", false, "AIR", true));
+        assertFalse(TeleportSpots.safeOnWater("STONE", "AIR", true, "AIR", true));
+    }
 }

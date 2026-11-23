@@ -225,8 +225,29 @@ public final class HomeCommand {
         });
     }
 
-    // Main thread. The first safe column whose chunk is loaded; the centre's chunk always is.
+    // Main thread. The first safe column whose chunk is loaded (the centre's chunk always is); with no dry
+    // ground, the first column with open water on top.
     private static Optional<Location> safeSpot(World world, List<int[]> columns) {
+        Optional<Location> dry = dryGround(world, columns);
+        if (dry.isPresent() || world.getEnvironment() == World.Environment.NETHER) {
+            return dry;
+        }
+        for (int[] column : columns) {
+            if (!world.isChunkLoaded(column[0] >> 4, column[1] >> 4)) {
+                continue;
+            }
+            Block top = world.getHighestBlockAt(column[0], column[1], HeightMap.WORLD_SURFACE);
+            Block feet = top.getRelative(0, 1, 0);
+            Block head = top.getRelative(0, 2, 0);
+            if (TeleportSpots.safeOnWater(top.getType().name(), feet.getType().name(), feet.isPassable() && !feet.isLiquid(),
+                    head.getType().name(), head.isPassable() && !head.isLiquid())) {
+                return Optional.of(new Location(world, column[0] + 0.5, top.getY() + 1, column[1] + 0.5));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Location> dryGround(World world, List<int[]> columns) {
         for (int[] column : columns) {
             int x = column[0];
             int z = column[1];
