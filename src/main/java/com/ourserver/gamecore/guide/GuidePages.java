@@ -64,7 +64,7 @@ public final class GuidePages {
         long days = ClaimService.STARTER_DURATION.toDays();
         return "<gold>Claims</gold>"
                 + "\n<gray>A <white>Claim Paper</white> claims land up to 32 × 32 ("
-                + number(ClaimService.STARTER_MAX_AREA) + " blocks) for " + days + " days. There is no rent."
+                + number(ClaimService.STARTER_MAX_AREA) + " blocks) for " + days + " days. After that, renew it with coins (below)."
                 + "\n<gray>Right-click it: an outline follows you. Stand where you want it and click"
                 + " <white>[Claim here]</white>. The paper is used up. A claim covers the full height."
                 + "\n<gray>New players get one free paper, the Starter Claim Voucher. Buy more with"

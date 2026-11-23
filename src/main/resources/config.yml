@@ -67,9 +67,11 @@ performance:
   stall-ms: 1000
 
 claim-paper:
-  # The price of one Claim Paper in minor units (100 = 1 coin). One paper claims land up to 32 x 32
-  # for 7 days with no rent; renewing costs coins. New players get one free Starter Claim Voucher.
-  price-minor: 10000
+  # The price of one Claim Paper in minor units (100 = 1 coin). One paper claims new land up to
+  # 32 x 32 for its first 7 days; after that the owner renews it with coins. Keep it above the
+  # 7-day renewal of 32 x 32 (1,291 coins), or a new claim is cheaper than renewing.
+  # New players get one free Starter Claim Voucher.
+  price-minor: 150000
 
 world:
   # The side of a square world border, in blocks, centred on the overworld spawn and set on every

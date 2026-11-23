@@ -98,7 +98,7 @@ GDD의 확정 초기 테스트 요금입니다.
 
 ## Claim Paper
 
-- 종이 한 장 = **최대 32×32(1,024블록²) 땅을 7일**, 임대료 없음. `/claim paper`에서 가격을 보고 `/claim paper buy`로 삽니다(기본 100 coin, `claim-paper.price-minor`).
+- 종이 한 장 = **최대 32×32(1,024블록²) 땅을 처음 7일**. 그 뒤에는 `/claim renew`로 임대료를 내고 연장합니다. `/claim paper`에서 가격을 보고 `/claim paper buy`로 삽니다(기본 1,500 coin, `claim-paper.price-minor`). 새 땅이 연장보다 싸지 않도록 32×32 7일 연장비(1,291 coin)보다 비싸게 둡니다.
 - 우클릭하면 `/claim here` 테두리가 따라다니고, **[Claim here]**를 누르면 그 자리가 바로 Claim됩니다. pos1/pos2로 고른 영역은 `/claim confirm`(또는 종이 우클릭)으로 Claim합니다.
 - 종이는 Claim을 저장하기 **전에** 가져가고, 규칙에 걸려 거절되거나 DB 오류가 나면 돌려줍니다. 그래서 그 사이에 버려서 두 번 쓸 수 없습니다.
 - 연장은 종이 없이 코인만 냅니다(위 갱신 요금). 종이는 조합 재료로 쓸 수 없습니다.
