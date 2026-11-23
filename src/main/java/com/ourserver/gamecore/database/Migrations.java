@@ -254,11 +254,25 @@ public final class Migrations {
                     + " CHECK (typeof(volume) = 'integer' AND volume >= 0)"
                     + ")");
 
+    /**
+     * MS-107: per-player settings kept across logins. A player without a row has every default.
+     * {@code claim_borders} is 1 when {@code /claim border on} shows nearby claim edges all the time.
+     */
+    static final Migration V10_PLAYER_SETTINGS = Migration.ofStatements(10, "Create player settings",
+            "CREATE TABLE player_settings ("
+                    + " player_uuid TEXT NOT NULL PRIMARY KEY REFERENCES players(player_uuid),"
+                    + " claim_borders INTEGER NOT NULL DEFAULT 0,"
+                    + " updated_at INTEGER NOT NULL,"
+                    + " CHECK (typeof(claim_borders) = 'integer' AND claim_borders IN (0, 1)),"
+                    + " CHECK (typeof(updated_at) = 'integer' AND updated_at >= 0)"
+                    + ")");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
         return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
-                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES, V9_MARKET_PRICE_HISTORY);
+                V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES, V9_MARKET_PRICE_HISTORY,
+                V10_PLAYER_SETTINGS);
     }
 }

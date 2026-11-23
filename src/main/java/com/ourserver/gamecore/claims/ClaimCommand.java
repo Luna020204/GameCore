@@ -58,6 +58,8 @@ import java.util.logging.Level;
  *   <li>{@code /claim paper}: the price of a Claim Paper; {@code /claim paper buy} pays for one.</li>
  *   <li>{@code /claim renew <3|7|30>}: extend the claim you stand in from its current expiry; also
  *       shows the price first, then {@code confirm}.</li>
+ *   <li>{@code /claim border on|off}: always show the edges of nearby claims, kept across logins
+ *       (MS-107, {@link ClaimBorders}).</li>
  *   <li>{@code /claim admin create <owner> <days>}: admins only, creates a claim of any size on your
  *       selection, without a paper.</li>
  * </ul>
@@ -103,11 +105,18 @@ public final class ClaimCommand implements Listener {
     private volatile Consumer<UUID> starterUsed = id -> { };
     private volatile ClaimTickets tickets = ClaimTickets.NONE;
     private final ClaimOutline outline;
+    // MS-107: /claim border on|off, or null when the command is built without it.
+    private final ClaimBorders borders;
 
     public ClaimCommand(ClaimService claims, Plugin plugin) {
+        this(claims, plugin, null);
+    }
+
+    public ClaimCommand(ClaimService claims, Plugin plugin, ClaimBorders borders) {
         this.claims = Objects.requireNonNull(claims, "claims");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.outline = new ClaimOutline(plugin);
+        this.borders = borders;
     }
 
     public void register(Commands registrar) {
@@ -115,7 +124,7 @@ public final class ClaimCommand implements Listener {
     }
 
     LiteralCommandNode<CommandSourceStack> build() {
-        return Commands.literal(NAME)
+        com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
                 .executes(context -> withPlayer(context, this::info))
                 .then(Commands.literal("here")
@@ -162,8 +171,11 @@ public final class ClaimCommand implements Listener {
                                         .then(Commands.argument("days", IntegerArgumentType.integer(1, (int) ClaimService.MAX_DURATION.toDays()))
                                                 .executes(context -> withPlayer(context, player -> adminCreate(player,
                                                         StringArgumentType.getString(context, "owner"),
-                                                        IntegerArgumentType.getInteger(context, "days"))))))))
-                .build();
+                                                        IntegerArgumentType.getInteger(context, "days"))))))));
+        if (borders != null) {
+            root.then(borders.command());
+        }
+        return root.build();
     }
 
     private int withPlayer(CommandContext<CommandSourceStack> context, Consumer<Player> action) {
