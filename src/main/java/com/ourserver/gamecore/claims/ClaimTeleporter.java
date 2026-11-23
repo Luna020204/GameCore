@@ -10,6 +10,9 @@ import org.bukkit.entity.Player;
 @FunctionalInterface
 public interface ClaimTeleporter {
 
-    /** {@code name} is how the claim is called in messages, such as "claim 2". */
-    void teleport(Player player, ClaimArea area, String name);
+    /**
+     * {@code name} is how the claim is called in messages, such as "claim 2"; {@code arrived} runs on
+     * the main thread once the player is there.
+     */
+    void teleport(Player player, ClaimArea area, String name, Runnable arrived);
 }

@@ -174,7 +174,7 @@ public final class HomeCommand {
      * {@code /claim tp}: takes the player to a safe spot near the middle of {@code area}. It shares
      * the cooldown and the fight block with {@code /home}, and spends the cooldown only on success.
      */
-    public void toClaim(Player player, ClaimArea area, String name) {
+    public void toClaim(Player player, ClaimArea area, String name, Runnable onArrival) {
         UUID id = player.getUniqueId();
         Optional<String> blocked = rules.blocked(id, System.currentTimeMillis(), "/claim tp");
         if (blocked.isPresent()) {
@@ -206,6 +206,7 @@ public final class HomeCommand {
             Location target = spot.get();
             target.setYaw(online.getLocation().getYaw());
             target.setPitch(online.getLocation().getPitch());
+            Runnable landed = Objects.requireNonNull(onArrival, "onArrival");
             online.teleportAsync(target).whenComplete((done, error) -> {
                 Player arrived = plugin.getServer().getPlayer(id);
                 if (arrived == null) {
@@ -216,8 +217,10 @@ public final class HomeCommand {
                     return;
                 }
                 rules.used(id, System.currentTimeMillis());
-                arrived.sendMessage(Component.text("Welcome to your " + name + ". You can teleport again in "
-                        + settings.cooldown().toSeconds() + " s.", NamedTextColor.GREEN));
+                arrived.sendMessage(Component.text("Welcome to your " + name + ". Its edge shows for 10 seconds"
+                        + " (/claim show shows it again). You can teleport again in " + settings.cooldown().toSeconds()
+                        + " s.", NamedTextColor.GREEN));
+                landed.run();
             });
         });
     }

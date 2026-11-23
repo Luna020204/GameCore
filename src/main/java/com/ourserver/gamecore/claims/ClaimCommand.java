@@ -105,7 +105,7 @@ public final class ClaimCommand implements Listener {
     private final Map<UUID, Integer> placing = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> starterUsed = id -> { };
     private volatile ClaimTickets tickets = ClaimTickets.NONE;
-    private volatile ClaimTeleporter teleporter = (player, area, name) ->
+    private volatile ClaimTeleporter teleporter = (player, area, name, arrived) ->
             player.sendMessage(MINI_MESSAGE.deserialize("<red>Teleporting to claims is not available right now."));
     private final ClaimOutline outline;
     // MS-107: /claim border on|off, or null when the command is built without it.
@@ -545,7 +545,14 @@ public final class ClaimCommand implements Listener {
                                 + (active.size() == 1 ? " claim" : " claims") + ". Type <white>/claim list</white> to see them."));
                         return;
                     }
-                    teleporter.teleport(online, active.get(pick - 1).area(), "claim " + pick);
+                    ClaimArea area = active.get(pick - 1).area();
+                    // On arrival, outline the claim so its edges are visible.
+                    teleporter.teleport(online, area, "claim " + pick, () -> {
+                        Player arrived = plugin.getServer().getPlayer(id);
+                        if (arrived != null) {
+                            outline.show(arrived, area, ClaimOutline.Kind.OWN_CLAIM);
+                        }
+                    });
                 });
             } catch (RuntimeException ignored) {
                 // The plugin is being disabled.
