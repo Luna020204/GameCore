@@ -33,7 +33,7 @@ import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
- * The Claim Paper item: one new claim of up to 32 × 32 for 7 days, with no rent. A player buys it
+ * The Claim Paper item: one new claim of up to 32 × 32 for its first 7 days. A player buys it
  * with coins ({@code /claim paper}), right-clicks it to show the claim outline, and it is used up
  * when the claim is made. The player's own {@link StarterVoucher} works the same way for free, once.
  * Renewing a claim costs coins and needs no paper.
@@ -48,12 +48,12 @@ public final class ClaimPaper implements Listener, ClaimTickets {
                     Component.text("Claim Paper", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
                     Component.text("우클릭: 32×32 땅을 7일 동안 Claim", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("임대료 없음. 연장은 코인으로", NamedTextColor.DARK_GRAY)
+                    Component.text("7일 뒤에는 /claim renew로 임대료를 내요", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false))
                     .withEnchantGlint());
 
     public static final String PRICE_KEY = "claim-paper.price-minor";
-    static final Money DEFAULT_PRICE = Money.ofMinor(10_000);
+    static final Money DEFAULT_PRICE = Money.ofMinor(150_000);
     static final Reason REASON = Reason.of("claim.paper");
 
     private final Plugin plugin;
@@ -79,7 +79,7 @@ public final class ClaimPaper implements Listener, ClaimTickets {
         builder.register(DEFINITION);
     }
 
-    /** The price from {@code claim-paper.price-minor} (minor units; 100 = 1 coin), default 100 coins. */
+    /** The price from {@code claim-paper.price-minor} (minor units; 100 = 1 coin), default 1,500 coins. */
     public static Money price(Function<String, Object> config) {
         Object value = config.apply(PRICE_KEY);
         if (value == null) {
@@ -149,8 +149,8 @@ public final class ClaimPaper implements Listener, ClaimTickets {
 
     /** "A Claim Paper costs P coins" with a buy button. */
     static Component offer(Money price) {
-        return Component.text("A Claim Paper claims land up to 32 × 32 for 7 days, with no rent. It costs "
-                        + price.format() + " coins.", NamedTextColor.GOLD)
+        return Component.text("A Claim Paper claims new land up to 32 × 32 for 7 days; after that you renew it"
+                        + " with coins. It costs " + price.format() + " coins.", NamedTextColor.GOLD)
                 .appendNewline()
                 .append(Component.text("[Buy 1 Claim Paper: " + price.format() + " coins]", NamedTextColor.GREEN)
                         .clickEvent(ClickEvent.runCommand("/claim paper buy"))

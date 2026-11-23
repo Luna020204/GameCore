@@ -52,7 +52,7 @@ import java.util.logging.Level;
  *   <li>{@code /claim list}: your claims.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
  *       gives or takes a role in the claim they stand in (GC-103).</li>
- *   <li>{@code /claim confirm}: claims your selection for 7 days, no rent, using up your Starter
+ *   <li>{@code /claim confirm}: claims your selection for its first 7 days, using up your Starter
  *       Claim Voucher (the free claim, once per account, GC-105) or else one Claim Paper. One paper
  *       covers up to 32 × 32. {@code /claim place} does the same for the square where you stand.</li>
  *   <li>{@code /claim paper}: the price of a Claim Paper; {@code /claim paper buy} pays for one.</li>
@@ -295,7 +295,7 @@ public final class ClaimCommand implements Listener {
                 .append(Component.text("Size: ", NamedTextColor.GRAY)).append(sizes)
                 .appendNewline()
                 .append(MINI_MESSAGE.deserialize("<dark_gray>Clicking claims it for 7 days and uses up one Claim Paper."
-                        + " No rent."));
+                        + " After 7 days, renew it with coins."));
     }
 
     private void place(Player player) {
@@ -338,7 +338,7 @@ public final class ClaimCommand implements Listener {
         }
         String uses = voucher ? "your Starter Claim Voucher" : "one Claim Paper";
         return text.appendNewline()
-                .append(button("[Claim it for 7 days]", NamedTextColor.GREEN, "/claim confirm", "Uses up " + uses + ". No rent."))
+                .append(button("[Claim it for 7 days]", NamedTextColor.GREEN, "/claim confirm", "Uses up " + uses + ". After 7 days, renew it with coins."))
                 .append(Component.space()).append(cancel)
                 .appendNewline().append(MINI_MESSAGE.deserialize("<gray>Clicking claims the land at once and uses up "
                         + uses + ". Until you choose, the corners cannot be moved."));
@@ -494,7 +494,7 @@ public final class ClaimCommand implements Listener {
     }
 
     /**
-     * Claims {@code area} for {@link #PAPER_DURATION} with no rent. The player's own Starter Claim
+     * Claims {@code area} for {@link #PAPER_DURATION}; after that the owner renews it with coins. The player's own Starter Claim
      * Voucher is used first (the free claim, once per account); otherwise one Claim Paper. The paper
      * is taken before the claim is written and given back if it is refused, so it cannot be dropped
      * in between and kept.

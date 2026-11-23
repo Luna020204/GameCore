@@ -244,7 +244,7 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 ## Claim (GC-101~106)
 
-땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. Claim Paper 한 장으로 최대 32×32 땅을 7일 동안 임대료 없이 Claim하고(종이 우클릭 → 원하는 곳에 서서 [Claim here]), `/claim paper`로 종이를 삽니다. 처음 접속하면 무료 Starter Claim Voucher를 한 장 받습니다. 연장은 `/claim renew`로 코인을 냅니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고, `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. Claim Paper 한 장으로 최대 32×32 땅을 처음 7일 동안 Claim하고(종이 우클릭 → 원하는 곳에 서서 [Claim here]), `/claim paper`로 종이를 삽니다(기본 1,500 coin). 처음 접속하면 무료 Starter Claim Voucher를 한 장 받습니다. 연장은 `/claim renew`로 코인을 냅니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고, `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
 ## 관리자 도구 (`/gcadmin`)
 

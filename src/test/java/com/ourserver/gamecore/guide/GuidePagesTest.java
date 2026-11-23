@@ -53,7 +53,7 @@ class GuidePagesTest {
     void theClaimPageUsesTheGamesOwnNumbers() {
         String text = plain(GuidePages.Topic.CLAIM);
 
-        assertTrue(text.contains("claims land up to 32 × 32 (1,024 blocks) for 7 days. There is no rent."), text);
+        assertTrue(text.contains("claims land up to 32 × 32 (1,024 blocks) for 7 days. After that, renew it with coins"), text);
         assertTrue(text.contains("1,024 blocks cost 615 coins for 3 days, 1,291 coins for 7 and 4,608 coins for 30"), text);
         assertTrue(text.contains("You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims."));
         assertTrue(text.contains("warned 24 hours before"));
