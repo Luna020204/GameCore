@@ -1,0 +1,6 @@
+# MS-109: the End has no ores, so anti-xray only costs CPU and bandwidth there.
+# Add this anticheat block to world/dimensions/minecraft/the_end/paper-world.yml, below the
+# _version line Paper wrote. Keep _version as it is. Restart the server afterwards.
+anticheat:
+  anti-xray:
+    enabled: false

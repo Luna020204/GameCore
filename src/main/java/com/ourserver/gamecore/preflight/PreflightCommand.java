@@ -10,6 +10,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.GameRules;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
@@ -29,7 +30,8 @@ import java.util.stream.Stream;
 /**
  * {@code /gccheck}: whether this server is set up the way the beta needs (GDD 10.1). Also run once
  * when the server has started, so a wrong setting shows up in the log before players join.
- * Admins only; reads settings, world rules and the backup folder, and changes nothing.
+ * Admins only; reads settings, world rules, the backup folder and Paper's anti-xray files (MS-109,
+ * {@link AntiXrayCheck}), and changes nothing.
  */
 public final class PreflightCommand {
 
@@ -56,6 +58,11 @@ public final class PreflightCommand {
         this.itemTestCommands = itemTestCommands;
     }
 
+    /** {@code config.yml} key listing worlds that need no anti-xray (MS-109). */
+    public static final String ANTI_XRAY_EXEMPT_KEY = "preflight.anti-xray-exempt-worlds";
+    static final String PAPER_DEFAULTS_FILE = "paper-world-defaults.yml";
+    static final String PAPER_WORLD_FILE = "paper-world.yml";
+
     public void register(Commands registrar) {
         registrar.register(build(), DESCRIPTION);
     }
@@ -64,7 +71,7 @@ public final class PreflightCommand {
         return Commands.literal(NAME)
                 .requires(source -> plugin.isEnabled() && source.getSender().hasPermission(PERMISSION))
                 .executes(context -> {
-                    context.getSource().getSender().sendMessage(report(PreflightCheck.run(inputs())));
+                    context.getSource().getSender().sendMessage(report(findings()));
                     return Command.SINGLE_SUCCESS;
                 })
                 .build();
@@ -73,7 +80,7 @@ public final class PreflightCommand {
     /** Logs every warning once, on the first tick after startup when every world is loaded. */
     public void checkAfterStartup() {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            List<PreflightCheck.Finding> findings = PreflightCheck.run(inputs());
+            List<PreflightCheck.Finding> findings = findings();
             for (PreflightCheck.Finding finding : findings) {
                 if (finding.level() == PreflightCheck.Level.WARN) {
                     plugin.getLogger().warning("Beta check (" + finding.topic() + "): " + finding.detail());
@@ -83,6 +90,54 @@ public final class PreflightCommand {
             plugin.getLogger().info("Beta check: " + (findings.size() - warnings) + " ok, " + warnings
                     + " warning(s). /" + NAME + " shows them all.");
         });
+    }
+
+    // Main thread. The beta rules, then Paper's anti-xray settings of every world (MS-109).
+    private List<PreflightCheck.Finding> findings() {
+        List<PreflightCheck.Finding> findings = new ArrayList<>(PreflightCheck.run(inputs()));
+        Set<String> exempt;
+        try {
+            exempt = AntiXrayCheck.exemptWorlds(plugin.getConfig().get(ANTI_XRAY_EXEMPT_KEY));
+        } catch (IllegalArgumentException e) {
+            findings.add(new PreflightCheck.Finding(PreflightCheck.Level.WARN, AntiXrayCheck.TOPIC,
+                    e.getMessage() + "; no world is exempt"));
+            exempt = Set.of();
+        }
+        findings.addAll(AntiXrayCheck.run(antiXray(), exempt));
+        return findings;
+    }
+
+    // Reads Paper's small YAML files from the server folder; Paper itself never changes them while running.
+    private List<AntiXrayCheck.World> antiXray() {
+        List<World> worlds = plugin.getServer().getWorlds();
+        if (worlds.isEmpty()) {
+            return List.of();
+        }
+        Path root = plugin.getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
+        List<Path> defaults = distinct(root.resolve("config").resolve(PAPER_DEFAULTS_FILE),
+                Path.of("config", PAPER_DEFAULTS_FILE).toAbsolutePath().normalize());
+        // Paper 26 keeps every dimension under the main world's folder: world/dimensions/<namespace>/<key>/.
+        Path level = root.resolve(worlds.getFirst().getName());
+        List<AntiXrayCheck.World> read = new ArrayList<>();
+        for (World world : worlds) {
+            NamespacedKey key = world.getKey();
+            List<Path> own = distinct(world.getWorldFolder().toPath().toAbsolutePath().normalize().resolve(PAPER_WORLD_FILE),
+                    level.resolve("dimensions").resolve(key.getNamespace()).resolve(key.getKey()).resolve(PAPER_WORLD_FILE));
+            read.add(PaperAntiXrayConfig.read(world.getName(), dimension(world.getEnvironment()), defaults, own));
+        }
+        return read;
+    }
+
+    static AntiXrayCheck.Dimension dimension(World.Environment environment) {
+        return switch (environment) {
+            case NETHER -> AntiXrayCheck.Dimension.NETHER;
+            case THE_END -> AntiXrayCheck.Dimension.END;
+            default -> AntiXrayCheck.Dimension.OVERWORLD; // NORMAL, and CUSTOM worlds may have ores
+        };
+    }
+
+    private static List<Path> distinct(Path... paths) {
+        return java.util.Arrays.stream(paths).distinct().toList();
     }
 
     // Main thread: world rules may only be read there. The folder listing is small and local.

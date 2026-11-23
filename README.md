@@ -290,6 +290,7 @@ OP(`gamecore.admin`)용입니다(GDD 1 합격 조건 "치명적 금전 복제 0�
 | backups | 정기 백업이 꺼져 있거나, 가장 최근 정기 사본이 간격의 2배보다 오래됨 |
 | debug | `debug.item-test-commands`가 켜져 있음 |
 | rules | 월드의 `keepInventory`가 켜져 있거나 PvP가 꺼져 있음 |
+| anti-xray | 오버월드·네더에서 Paper 내장 Anti-Xray가 꺼져 있거나 `engine-mode: 1`, 주요 광물이 `hidden-blocks`에 없음, 높이 제한이 낮음 등(MS-109). Paper 설정 파일을 읽기만 하며, 엔드와 `preflight.anti-xray-exempt-worlds`에 적은 월드는 경고하지 않음. 권장 설정과 적용·롤백 절차는 [docs/anti-xray.md](docs/anti-xray.md) |
 
 ## 패키지 구조
 
@@ -307,7 +308,7 @@ OP(`gamecore.admin`)용입니다(GDD 1 합격 조건 "치명적 금전 복제 0�
 | `compression` | 자원 응축 Tier와 제작 |
 | `terminal` | 자동 판매 터미널 |
 | `performance` | 틱 시간·멈춤 기록(`/gcperf`) |
-| `preflight` | 베타 설정 점검(`/gccheck`) |
+| `preflight` | 베타 설정 점검(`/gccheck`), Paper Anti-Xray 설정 점검(MS-109) |
 | `report` | 관리자용 경제 흐름 리포트(`/gcecon`) |
 | `sidebar` | 오른쪽 사이드바: 잔액, Claim 수(MS-108) |
 | `industry` | 고급 산업 장치(첫 베타 제외) |

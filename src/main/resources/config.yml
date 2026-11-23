@@ -129,3 +129,9 @@ sidebar:
     claims: true
     # Expires: time until the first of those claims expires.
     claim-expiry: false
+
+preflight:
+  # /gccheck warns when Paper's anti-xray does not protect a world with ores (docs/anti-xray.md).
+  # List worlds that need no anti-xray here by name, for example a spawn island without ores.
+  # The End is never warned about. Anti-xray itself is set in Paper's own files, not here.
+  anti-xray-exempt-worlds: []

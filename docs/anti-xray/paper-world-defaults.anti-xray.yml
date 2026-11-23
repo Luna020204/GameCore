@@ -1,0 +1,53 @@
+# MS-109: Paper anti-xray for the overworld (and every world without its own override).
+# Merge ONLY this anticheat.anti-xray block into config/paper-world-defaults.yml, replacing the
+# block that is there. Do not replace the whole file. Restart the server afterwards (no /reload).
+# Based on Paper's recommended engine-mode 2 configuration: https://docs.papermc.io/paper/anti-xray
+# See docs/anti-xray.md for the test, rollout and rollback steps.
+anticheat:
+  anti-xray:
+    enabled: true
+    engine-mode: 2
+    hidden-blocks:
+    # "air" also hides ores that face caves. Paper warns it can lower client FPS; remove this line
+    # if players report FPS drops (docs/anti-xray.md).
+    - air
+    - copper_ore
+    - deepslate_copper_ore
+    - raw_copper_block
+    - diamond_ore
+    - deepslate_diamond_ore
+    - gold_ore
+    - deepslate_gold_ore
+    - iron_ore
+    - deepslate_iron_ore
+    - raw_iron_block
+    - lapis_ore
+    - deepslate_lapis_ore
+    - redstone_ore
+    - deepslate_redstone_ore
+    lava-obscures: false
+    max-block-height: 64
+    replacement-blocks:
+    # Blocks that the client sees as random hidden-blocks. These are not the fakes themselves.
+    # chest is a tile entity, so it cannot be in hidden-blocks in engine-mode 2. Listing it here hides
+    # buried treasure among the fakes, but only if max-block-height is raised (Paper's own note).
+    - chest
+    - amethyst_block
+    - andesite
+    - budding_amethyst
+    - calcite
+    - coal_ore
+    - deepslate_coal_ore
+    - deepslate
+    - diorite
+    - dirt
+    - emerald_ore
+    - deepslate_emerald_ore
+    - granite
+    - gravel
+    - oak_planks
+    - smooth_basalt
+    - stone
+    - tuff
+    update-radius: 2
+    use-permission: false
