@@ -7,6 +7,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -28,14 +29,31 @@ public final class GuideCommand implements Listener {
     public static final String PERMISSION = "gamecore.guide";
     public static final String DESCRIPTION = "Explains how the server works";
 
-    static final Component FIRST_JOIN = MiniMessage.miniMessage().deserialize(
-            "<gold>Welcome!</gold> <gray>Type <yellow>/guide</yellow> to learn how claims, selling and"
-                    + " Auto-Sell Terminals work.");
+    /** The config key for the server's name, shown in the first-join welcome. */
+    public static final String SERVER_NAME_KEY = "server-name";
+
+    static final Component FIRST_JOIN = firstJoin("");
 
     private final Plugin plugin;
+    private final Component firstJoin;
 
     public GuideCommand(Plugin plugin) {
+        this(plugin, "");
+    }
+
+    /** {@code serverName} is shown in the welcome; blank leaves it out. */
+    public GuideCommand(Plugin plugin, String serverName) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.firstJoin = firstJoin(Objects.requireNonNull(serverName, "serverName"));
+    }
+
+    /** "Welcome to NAME!" (or "Welcome!" without a name) and a pointer to /guide. */
+    static Component firstJoin(String serverName) {
+        String name = serverName.strip();
+        return MiniMessage.miniMessage().deserialize(
+                "<gold>Welcome" + (name.isEmpty() ? "" : " to <name>") + "!</gold> <gray>Type <yellow>/guide</yellow>"
+                        + " to learn how claims, selling and Auto-Sell Terminals work.",
+                Placeholder.unparsed("name", name));
     }
 
     public void register(Commands registrar) {
@@ -63,7 +81,7 @@ public final class GuideCommand implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (!player.hasPlayedBefore() && player.hasPermission(PERMISSION)) {
-            player.sendMessage(FIRST_JOIN);
+            player.sendMessage(firstJoin);
         }
     }
 }

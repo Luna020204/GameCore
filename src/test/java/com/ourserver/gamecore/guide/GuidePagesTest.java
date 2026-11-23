@@ -107,5 +107,10 @@ class GuidePagesTest {
     @Test
     void theFirstJoinHintNamesTheCommand() {
         assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).contains("/guide"));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).startsWith("Welcome! "));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin(" Bonemeal SMP "))
+                .startsWith("Welcome to Bonemeal SMP! Type /guide"));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin("<red>X"))
+                .startsWith("Welcome to <red>X!"), "the name is text, not MiniMessage");
     }
 }

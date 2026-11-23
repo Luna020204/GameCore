@@ -178,7 +178,7 @@ public final class GameCore extends JavaPlugin {
         LedgerAuditCommand ledgerAudit = new LedgerAuditCommand(new LedgerAudit(services.database()), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> ledgerAudit.register(event.registrar()));
 
-        GuideCommand guide = new GuideCommand(this);
+        GuideCommand guide = new GuideCommand(this, getConfig().getString(GuideCommand.SERVER_NAME_KEY, ""));
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
         getServer().getPluginManager().registerEvents(guide, this);
 

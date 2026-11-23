@@ -1,5 +1,8 @@
 # GameCore configuration. Restart the server after changing this file.
 
+# The server's name, shown in the welcome message new players see. Leave blank for none.
+server-name: Bonemeal SMP
+
 debug:
   # Development only. Enables the /gamecore item give|inspect admin test commands
   # and registers the test_custom_item definition. Keep false on production servers.
