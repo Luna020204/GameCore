@@ -19,14 +19,19 @@ final class HomeRules {
 
     /** What still blocks {@code /home} now, or empty if the player may go. */
     Optional<String> blocked(UUID player, long now) {
+        return blocked(player, now, "/home");
+    }
+
+    /** The same check for {@code command}, which shares the cooldown with {@code /home}. */
+    Optional<String> blocked(UUID player, long now, String command) {
         var fighting = combat.secondsLeft(player, now, settings.combat());
         if (fighting.isPresent()) {
-            return Optional.of("You were hit by a player. Wait " + fighting.getAsLong() + " s before using /home.");
+            return Optional.of("You were hit by a player. Wait " + fighting.getAsLong() + " s before using " + command + ".");
         }
         Long used = lastUse.get(player);
         if (used != null && now - used < settings.cooldown().toMillis()) {
             long seconds = (settings.cooldown().toMillis() - (now - used) + 999) / 1000;
-            return Optional.of("You can use /home again in " + seconds + " s.");
+            return Optional.of("You can use " + command + " again in " + seconds + " s.");
         }
         return Optional.empty();
     }

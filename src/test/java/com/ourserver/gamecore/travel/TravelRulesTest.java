@@ -78,6 +78,13 @@ class TravelRulesTest {
     }
 
     @Test
+    void claimTeleportSharesTheHomeCooldownAndNamesItself() {
+        HomeRules rules = new HomeRules(HomeSettings.parse(key -> null), new CombatTags());
+        rules.used(PLAYER, NOW);
+        assertEquals("You can use /claim tp again in 60 s.", rules.blocked(PLAYER, NOW, "/claim tp").orElseThrow());
+    }
+
+    @Test
     void homeSettingsHaveDefaultsAndRejectBadValues() {
         assertEquals(new HomeSettings(Duration.ofSeconds(60), Duration.ofSeconds(15), 4), HomeSettings.parse(key -> null));
         assertEquals(new HomeSettings(Duration.ZERO, Duration.ofSeconds(5), 8), HomeSettings.parse(Map.<String, Object>of(

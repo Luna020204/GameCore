@@ -155,7 +155,8 @@ Claim 선택·생성 UI는 GDD에서 아직 정해지지 않았습니다(10.3). 
 | `/claim show` | 서 있는 땅의 활성 Claim 경계를 10초 동안 파티클로 보여 줌. 역할이 있으면 초록, 없으면 빨강. 경계 위치만 보이고 소유자·만료 시각은 보이지 않음 |
 | `/claim border on\|off` | **기본 off.** 켜면 주변(`claims.border.radius`, 기본 48블록) 활성 Claim 경계를 계속 파티클로 보여 줌(`period-ticks`, 기본 10틱마다). 역할이 있으면 초록, 없으면 빨강, 가까운 순 최대 8개. 선택은 `player_settings`(V10)에 저장되어 재접속·재시작 뒤에도 유지. 인자 없이 `/claim border`는 현재 상태 |
 | `/claim` 또는 `/claim info` | 서 있는 땅의 활성 Claim. 소유자·Manager·Member·관리자(`gamecore.admin`)에게는 소유자, 영역, 면적, 만료 시각 UTC, 내 역할, 멤버를 보여 줍니다. **그 밖의 플레이어에게는 "보호 중"이라는 사실만** 보여 줍니다(GDD 1.3: 만료 시각을 알면 약탈 시점을 잴 수 있음) |
-| `/claim list` | 내 활성 Claim 목록 |
+| `/claim list` | 내 활성 Claim 목록. 번호와 [Teleport] 버튼이 붙음 |
+| `/claim tp [번호]` | 내 Claim 가운데의 안전한 곳으로 이동. `/home`과 쿨타임(60초)·전투 후 15초 제한을 같이 씀. Claim이 하나면 번호 생략 가능 |
 | `/claim trust <플레이어> manager\|member` | 소유자만. 서 있는 Claim에서 역할 부여·변경 |
 | `/claim untrust <플레이어>` | 소유자만. 역할 제거 |
 | `/claim here [변]` | 정사각형 테두리(기본 32×32, 최대 32)가 나를 따라다님. `/claim place`(채팅 버튼)로 서 있는 자리를 Claim |
