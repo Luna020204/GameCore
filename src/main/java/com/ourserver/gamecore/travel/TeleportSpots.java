@@ -43,6 +43,12 @@ final class TeleportSpots {
         return spots;
     }
 
+    /** A claim over the sea has no dry ground: then a player may land on still water with air above. */
+    static boolean safeOnWater(String ground, String feet, boolean feetPassable, String head, boolean headPassable) {
+        return "WATER".equals(ground) && feetPassable && !"WATER".equals(feet) && !HARMFUL_SPACE.contains(feet)
+                && headPassable && !HARMFUL_SPACE.contains(head);
+    }
+
     /** Whether a player can stand on {@code ground} with their feet and head in the two blocks above. */
     static boolean safe(String ground, boolean groundSolid, String feet, boolean feetPassable, String head,
                         boolean headPassable) {
