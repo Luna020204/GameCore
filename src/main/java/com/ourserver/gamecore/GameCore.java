@@ -43,6 +43,8 @@ import com.ourserver.gamecore.report.EconomyReportCommand;
 import com.ourserver.gamecore.report.LedgerAuditCommand;
 import com.ourserver.gamecore.rtp.RtpCommand;
 import com.ourserver.gamecore.rtp.RtpSettings;
+import com.ourserver.gamecore.sidebar.BalanceSidebar;
+import com.ourserver.gamecore.sidebar.SidebarSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
 import com.ourserver.gamecore.travel.CombatTags;
 import com.ourserver.gamecore.travel.HomeCommand;
@@ -65,6 +67,7 @@ public final class GameCore extends JavaPlugin {
     private PermissionRegistry permissions;
     private CustomItems customItems;
     private TerminalModule terminal;
+    private BalanceSidebar sidebar;
 
     @Override
     public void onEnable() {
@@ -214,6 +217,12 @@ public final class GameCore extends JavaPlugin {
         HomeCommand home = new HomeCommand(this, HomeSettings.parse(getConfig()::get), combat);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> home.register(event.registrar()));
 
+        // MS-108: balance and claims on the right of the screen. stop() in onDisable gives players
+        // the main scoreboard back.
+        sidebar = new BalanceSidebar(this, SidebarSettings.parse(getConfig()::get), services.wallets(),
+                services.claims().index());
+        sidebar.start();
+
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
     }
@@ -221,6 +230,10 @@ public final class GameCore extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (sidebar != null) {
+            sidebar.stop();
+            sidebar = null;
+        }
         if (terminal != null) {
             terminal.disable();
         }
