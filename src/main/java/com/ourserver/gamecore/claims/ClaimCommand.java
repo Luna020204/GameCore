@@ -78,6 +78,7 @@ public final class ClaimCommand implements Listener {
     private final Map<UUID, Selection> selections = new ConcurrentHashMap<>();
     // Players asked "claim this area?" whose answer is pending. Their selection cannot change until they answer.
     private final Set<UUID> awaiting = ConcurrentHashMap.newKeySet();
+    private volatile Consumer<UUID> starterUsed = id -> { };
     private final ClaimOutline outline;
 
     public ClaimCommand(ClaimService claims, Plugin plugin) {
@@ -224,6 +225,30 @@ public final class ClaimCommand implements Listener {
                 : "<gray>You have no selection."));
     }
 
+    /** Called on the main thread with the owner whenever a starter claim is created. */
+    void onStarterUsed(Consumer<UUID> hook) {
+        starterUsed = Objects.requireNonNull(hook, "hook");
+    }
+
+    /**
+     * A Starter Claim Voucher was right-clicked: use the starter claim on the selection, or with
+     * none, select 32 × 32 around the player and ask (GDD 2.3).
+     */
+    void useVoucher(Player player) {
+        Selection selection = selections.get(player.getUniqueId());
+        if (selection != null && selection.area() != null) {
+            starter(player, true);
+            return;
+        }
+        Location here = player.getLocation();
+        ClaimArea area = StarterVoucher.around(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ());
+        selections.put(player.getUniqueId(), new Selection(new Corner(area.world(), area.minX(), area.minZ()),
+                new Corner(area.world(), area.maxX(), area.maxZ())));
+        outline.show(player, area, ClaimOutline.Kind.SELECTION);
+        awaiting.add(player.getUniqueId());
+        player.sendMessage(prompt(area));
+    }
+
     // A claim was made from the selection: it is used up, so the corners are free again.
     private void finish(UUID id) {
         awaiting.remove(id);
@@ -327,6 +352,7 @@ public final class ClaimCommand implements Listener {
         reply(claims.useStarter(id, area), id, result -> switch (result) {
             case ClaimService.CreateResult.Created created -> {
                 finish(id);
+                starterUsed.accept(id);
                 yield describe("<green>Your starter claim is ready.", created.claim());
             }
             case ClaimService.CreateResult.Rejected rejected -> rejected(id, explain(rejected.reason()));
