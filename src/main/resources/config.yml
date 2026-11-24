@@ -112,6 +112,16 @@ home:
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
 
+compression:
+  crafter:
+    # Crafter Compression Mode (docs/crafter-compression.md). When true, right-clicking a Crafter opens
+    # the Crafter Control menu (sneak to open the Crafter directly), where a claim's owner or a manager
+    # switches the mode (/crafter compress also works). That Crafter then crafts only Condensed
+    # Bone Meal, 1 from 9 stacks of 64 bone meal (576), and until all 576 are in, a redstone pulse uses
+    # nothing up. Other Crafters craft the vanilla way. false registers nothing: no /crafter command, and
+    # Crafters that were switched on craft the vanilla way again until this is turned back on.
+    enabled: false
+
 terminal-model:
   # Draw the SlabByte Sell Terminal MK-I machine over every Auto-Sell Terminal. Players need the
   # slabbyte resource pack (resourcepacks/slabbyte) to see it; without the pack they see the barrel

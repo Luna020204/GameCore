@@ -22,6 +22,7 @@ import com.ourserver.gamecore.common.item.TestCustomItems;
 import com.ourserver.gamecore.compression.CompressionItems;
 import com.ourserver.gamecore.compression.CompressionModule;
 import com.ourserver.gamecore.compression.CompressionRegistry;
+import com.ourserver.gamecore.compression.CrafterCompressionFeature;
 import com.ourserver.gamecore.database.BackupSettings;
 import com.ourserver.gamecore.database.DatabaseBackups;
 import com.ourserver.gamecore.database.DatabaseException;
@@ -77,6 +78,7 @@ public final class GameCore extends JavaPlugin {
     private BalanceSidebar sidebar;
     private TabDashboard tab;
     private WelcomeChat welcome;
+    private CrafterCompressionFeature crafter;
 
     @Override
     public void onEnable() {
@@ -128,6 +130,15 @@ public final class GameCore extends JavaPlugin {
         // Feature modules register their listeners, commands and tasks here,
         // receiving customItems through their constructors.
         new CompressionModule(this, customItems).enable();
+        // GC-301: Crafter Compression Mode, off unless compression.crafter.enabled is true. stop() in onDisable.
+        if (CrafterCompressionFeature.enabled(getConfig()::get)) {
+            CrafterCompressionFeature crafterFeature = new CrafterCompressionFeature(this, customItems,
+                    services.claims().index(), permissions);
+            crafter = crafterFeature;
+            crafterFeature.start();
+            getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
+                    event -> crafterFeature.register(event.registrar()));
+        }
         SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
         // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
         terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index(),
@@ -259,6 +270,10 @@ public final class GameCore extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (crafter != null) {
+            crafter.stop();
+            crafter = null;
+        }
         if (welcome != null) {
             welcome.stopAll();
             welcome = null;
