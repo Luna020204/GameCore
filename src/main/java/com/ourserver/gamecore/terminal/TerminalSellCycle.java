@@ -55,6 +55,8 @@ final class TerminalSellCycle implements Runnable {
     private final Set<UUID> selling = new HashSet<>();
     private final TerminalSaleCompletions completions = new TerminalSaleCompletions();
     private BukkitTask task;
+    // Told on the main thread of every sale that paid and was saved; only shows SOLD! on the terminal.
+    private java.util.function.Consumer<Location> soldListener = place -> { };
 
     private final com.ourserver.gamecore.claims.ClaimIndex claims;
     private final com.ourserver.gamecore.admin.AutoSellSwitch autoSell;
@@ -70,6 +72,11 @@ final class TerminalSellCycle implements Runnable {
         this.sellable = Objects.requireNonNull(sellable, "sellable");
         this.sales = Objects.requireNonNull(sales, "sales");
         this.logger = plugin.getLogger();
+    }
+
+    /** Who to tell when a terminal's sale has paid and its barrel was saved without the sold stock. */
+    void onSold(java.util.function.Consumer<Location> listener) {
+        this.soldListener = Objects.requireNonNull(listener, "listener");
     }
 
     void start() {
@@ -212,7 +219,15 @@ final class TerminalSellCycle implements Runnable {
             blocks.storeStatus(snapshot, blocks.readStatus(snapshot).withSale(entry.amount().minor(), entry.createdAt()));
         }
         pdc.remove(blocks.reservationKey);
-        snapshot.update(false, false);
+        boolean saved = snapshot.update(false, false);
+        if (TerminalNeon.announcesSale(saved, entry == null ? java.util.OptionalLong.empty()
+                : java.util.OptionalLong.of(entry.amount().minor()))) {
+            try {
+                soldListener.accept(place);
+            } catch (RuntimeException e) {
+                logger.log(Level.WARNING, "Terminal display could not show the sale at " + place, e);
+            }
+        }
     }
 
     /** A terminal sells when its Registered Owner is online, it is not paused, and no sale is running. */

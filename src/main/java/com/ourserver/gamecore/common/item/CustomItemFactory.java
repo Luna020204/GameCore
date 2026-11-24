@@ -1,5 +1,7 @@
 package com.ourserver.gamecore.common.item;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.CustomModelData;
 import org.bukkit.inventory.ItemStack;
 import java.util.Objects;
 
@@ -55,6 +57,10 @@ public final class CustomItemFactory {
                     meta.setEnchantmentGlintOverride(true);
                 }
             });
+            if (appearance.modelKey() != null) {
+                item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
+                        CustomModelData.customModelData().addString(appearance.modelKey()).build());
+            }
         }
 
         if (!identifier.apply(item, definition)) {

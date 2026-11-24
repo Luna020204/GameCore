@@ -30,6 +30,7 @@ final class TerminalBlocks {
 
     private final Map<String, NamespacedKey> keys = new HashMap<>();
     private final NamespacedKey claimKey;
+    private final NamespacedKey modelFrontKey;
 
     final NamespacedKey reservationKey;
 
@@ -39,6 +40,25 @@ final class TerminalBlocks {
         FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
         STATUS_FIELDS.forEach(field -> keys.put(field, new NamespacedKey(plugin, field)));
         claimKey = new NamespacedKey(plugin, TerminalClaimBinding.FIELD);
+        modelFrontKey = new NamespacedKey(plugin, MODEL_FRONT);
+    }
+
+    /** Which way the terminal's model faces ({@link TerminalModel}); not part of its registration. */
+    static final String MODEL_FRONT = "model_front";
+
+    /** The stored model front, empty for a terminal placed before the model existed. */
+    java.util.Optional<String> readModelFront(PersistentDataHolder holder) {
+        return java.util.Optional.ofNullable(holder.getPersistentDataContainer().get(modelFrontKey, PersistentDataType.STRING));
+    }
+
+    /** Stores the model front on a fresh copy of the block entity. False if it is no longer a barrel. */
+    boolean writeModelFront(Block block, org.bukkit.block.BlockFace front) {
+        Objects.requireNonNull(front, "front");
+        if (!(block.getState() instanceof Barrel barrel)) {
+            return false;
+        }
+        barrel.getPersistentDataContainer().set(modelFrontKey, PersistentDataType.STRING, front.name());
+        return barrel.update(true, false);
     }
 
     boolean reserved(Inventory inventory) {

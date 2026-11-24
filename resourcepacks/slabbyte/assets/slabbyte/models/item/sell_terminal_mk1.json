@@ -1,0 +1,267 @@
+{
+  "credit": "SlabByte Sell Terminal MK-I body. Source: resourcepacks/source/sell_terminal_mk1.bbmodel",
+  "gui_light": "side",
+  "textures": {
+    "particle": "slabbyte:block/sell_terminal_mk1/casing",
+    "casing": "slabbyte:block/sell_terminal_mk1/casing",
+    "casing_top": "slabbyte:block/sell_terminal_mk1/casing_top",
+    "casing_front": "slabbyte:block/sell_terminal_mk1/casing_front",
+    "trim": "slabbyte:block/sell_terminal_mk1/trim",
+    "screen": "slabbyte:block/sell_terminal_mk1/screen",
+    "slot": "slabbyte:block/sell_terminal_mk1/slot"
+  },
+  "elements": [
+    {
+      "name": "casing",
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing"
+        },
+        "east": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing"
+        },
+        "south": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing_front"
+        },
+        "west": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing"
+        },
+        "up": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing_top"
+        },
+        "down": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#casing_top"
+        }
+      }
+    },
+    {
+      "name": "trim_nw",
+      "from": [-0.25, 0, -0.25],
+      "to": [1, 16.15, 1],
+      "faces": {
+        "north": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "east": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "south": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "west": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "up": {
+          "uv": [0, 0, 1, 1],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "name": "trim_ne",
+      "from": [15, 0, -0.25],
+      "to": [16.25, 16.15, 1],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "east": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "south": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "west": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "up": {
+          "uv": [15, 0, 16, 1],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "name": "trim_sw",
+      "from": [-0.25, 0, 15],
+      "to": [1, 16.15, 16.25],
+      "faces": {
+        "north": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "east": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "south": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "west": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "up": {
+          "uv": [0, 15, 1, 16],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "name": "trim_se",
+      "from": [15, 0, 15],
+      "to": [16.25, 16.15, 16.25],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "east": {
+          "uv": [0, 0, 1, 16],
+          "texture": "#trim"
+        },
+        "south": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "west": {
+          "uv": [15, 0, 16, 16],
+          "texture": "#trim"
+        },
+        "up": {
+          "uv": [15, 15, 16, 16],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "name": "screen",
+      "from": [2.5, 6, 16],
+      "to": [13.5, 13.5, 16.25],
+      "faces": {
+        "east": {
+          "uv": [0, 2, 0, 10],
+          "texture": "#slot"
+        },
+        "south": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#screen"
+        },
+        "west": {
+          "uv": [16, 2, 16, 10],
+          "texture": "#slot"
+        },
+        "up": {
+          "uv": [2, 16, 14, 16],
+          "texture": "#slot"
+        },
+        "down": {
+          "uv": [2, 0, 14, 0],
+          "texture": "#slot"
+        }
+      }
+    },
+    {
+      "name": "intake",
+      "from": [4, 2.5, 16],
+      "to": [10.5, 4, 16.2],
+      "faces": {
+        "east": {
+          "uv": [0, 12, 0, 14],
+          "texture": "#slot"
+        },
+        "south": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#slot"
+        },
+        "west": {
+          "uv": [16, 12, 16, 14],
+          "texture": "#slot"
+        },
+        "up": {
+          "uv": [4, 16, 10, 16],
+          "texture": "#slot"
+        },
+        "down": {
+          "uv": [4, 0, 10, 0],
+          "texture": "#slot"
+        }
+      }
+    },
+    {
+      "name": "led_bezel",
+      "from": [11.75, 2.5, 16],
+      "to": [13.25, 4, 16.15],
+      "faces": {
+        "east": {
+          "uv": [0, 12, 0, 14],
+          "texture": "#slot"
+        },
+        "south": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#slot"
+        },
+        "west": {
+          "uv": [16, 12, 16, 14],
+          "texture": "#slot"
+        },
+        "up": {
+          "uv": [12, 16, 13, 16],
+          "texture": "#slot"
+        },
+        "down": {
+          "uv": [12, 0, 13, 0],
+          "texture": "#slot"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "translation": [0, 0, 0],
+      "rotation": [30, 225, 0],
+      "scale": [0.625, 0.625, 0.625]
+    },
+    "ground": {
+      "translation": [0, 3, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.25, 0.25, 0.25]
+    },
+    "fixed": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.5, 0.5, 0.5]
+    },
+    "thirdperson_righthand": {
+      "translation": [0, 2.5, 0],
+      "rotation": [75, 45, 0],
+      "scale": [0.375, 0.375, 0.375]
+    },
+    "firstperson_righthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 45, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "firstperson_lefthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 225, 0],
+      "scale": [0.4, 0.4, 0.4]
+    }
+  }
+}
