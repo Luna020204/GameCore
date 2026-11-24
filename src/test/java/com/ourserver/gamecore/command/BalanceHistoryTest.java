@@ -49,9 +49,9 @@ class BalanceHistoryTest {
 
     @Test
     void aPayoutAndAPaymentShowSignLabelAgeAndBalance() {
-        assertEquals("+121.50 Auto-Sell Terminal payout · 5m ago · balance 1121.50",
+        assertEquals("+$121.50 Auto-Sell Terminal payout · 5m ago · balance $1,121.50",
                 text(BalanceHistory.line(received(2, 12_150, "terminal.sell", 112_150, NOW - 5 * MINUTE), ME, NOW)));
-        assertEquals("-615.00 Claim purchase · 3h ago · balance 385.00",
+        assertEquals("-$615 Claim purchase · 3h ago · balance $385",
                 text(BalanceHistory.line(paid(1, 61_500, "claim.purchase", 38_500, NOW - 180 * MINUTE), ME, NOW)));
     }
 
@@ -64,8 +64,8 @@ class BalanceHistoryTest {
         String mine = text(BalanceHistory.line(transfer, ME, NOW));
         String theirs = text(BalanceHistory.line(transfer, OTHER, NOW));
 
-        assertEquals("+2.00 player.pay · just now · balance 7.00", mine);
-        assertEquals("-2.00 player.pay · just now · balance 0.00", theirs);
+        assertEquals("+$2 player.pay · just now · balance $7", mine);
+        assertEquals("-$2 player.pay · just now · balance $0", theirs);
         assertFalse(mine.contains(OTHER.toString()));
     }
 
@@ -112,11 +112,11 @@ class BalanceHistoryTest {
 
         assertEquals("Wallet history, page 1 (newest first)", first.get(0));
         assertEquals(1 + BalanceHistory.PER_PAGE + 1, first.size());
-        assertTrue(first.get(1).startsWith("+20.00 "));
+        assertTrue(first.get(1).startsWith("+$20 "));
         assertEquals("Older: /balance history 2", first.get(first.size() - 1));
         assertEquals("Wallet history, page 3 (newest first)", third.get(0));
         assertEquals(1 + 4, third.size(), "entries 17-20 on page 3 and no pointer past the end");
-        assertTrue(third.get(4).startsWith("+1.00 "));
+        assertTrue(third.get(4).startsWith("+$1 "));
     }
 
     @Test

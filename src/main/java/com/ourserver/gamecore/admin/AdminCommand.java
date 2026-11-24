@@ -33,7 +33,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -196,7 +195,7 @@ public final class AdminCommand {
         try {
             amount = Money.parse(amountText);
         } catch (IllegalArgumentException e) {
-            sender.sendMessage(MINI_MESSAGE.deserialize("<red>Amount must be coins with at most two decimals, like 100 or 12.50."));
+            sender.sendMessage(MINI_MESSAGE.deserialize("<red>Amount must be in dollars with at most two decimals and no $ or commas, like 100 or 12.50."));
             return 0;
         }
         if (amount.isZero()) {
@@ -289,7 +288,7 @@ public final class AdminCommand {
         List<CompletableFuture<Long>> volumes = bought.stream().map(marketSupply::recentVolume).toList();
         whenDone(sender, CompletableFuture.allOf(volumes.toArray(CompletableFuture[]::new)), ignored -> {
             StringBuilder text = new StringBuilder("<gold>Market inputs</gold> <dark_gray>(V = raw items bought by the server"
-                    + " in the last 24h; prices in coins per raw item)");
+                    + " in the last 24h; prices in dollars per raw item)");
             for (int i = 0; i < bought.size(); i++) {
                 MarketResource resource = bought.get(i);
                 PriceCurve curve = marketSettings.curve(resource).orElseThrow();
@@ -306,9 +305,9 @@ public final class AdminCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    /** Minor units with fractions as coins, 4 decimal places. */
+    /** Minor units with fractions as dollars per item, up to 4 decimal places ({@link Money#displayRate}). */
     static String coins(BigDecimal minor) {
-        return minor.movePointLeft(2).setScale(4, RoundingMode.HALF_UP).toPlainString();
+        return Money.displayRate(minor);
     }
 
     private int terminal(CommandSender sender) {
@@ -388,9 +387,9 @@ public final class AdminCommand {
                 yield MINI_MESSAGE.deserialize("<green>" + template + " New balance: <balance>."
                                 + " <dark_gray>tx <tx></dark_gray>",
                         Placeholder.unparsed("tx", entry.transactionId().value()),
-                        Placeholder.unparsed("amount", entry.amount().format()),
+                        Placeholder.unparsed("amount", entry.amount().display()),
                         Placeholder.unparsed("name", name),
-                        Placeholder.unparsed("balance", Money.ofMinor(after).format()));
+                        Placeholder.unparsed("balance", Money.ofMinor(after).display()));
             }
             case WalletResult.AlreadyApplied ignored -> MINI_MESSAGE.deserialize("<yellow>That change was already applied.");
             case WalletResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Refused: <reason>.",
@@ -410,7 +409,7 @@ public final class AdminCommand {
                         + "\n<gray>At: <white><at></white>  Entry: <white>#<entry></white>",
                 Placeholder.unparsed("id", entry.transactionId().value()),
                 Placeholder.unparsed("type", entry.type().code()),
-                Placeholder.unparsed("amount", entry.amount().format()),
+                Placeholder.unparsed("amount", entry.amount().display()),
                 Placeholder.unparsed("reason", entry.reason().code()),
                 Placeholder.unparsed("from", entry.from().map(UUID::toString).orElse("-")),
                 Placeholder.unparsed("to", entry.to().map(UUID::toString).orElse("-")),

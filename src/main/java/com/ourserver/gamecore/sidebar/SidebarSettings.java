@@ -32,7 +32,7 @@ public record SidebarSettings(boolean enabled, Duration refresh, Component title
     static final long DEFAULT_REFRESH_SECONDS = 4;
     static final long MIN_REFRESH_SECONDS = 1;
     static final long MAX_REFRESH_SECONDS = 60;
-    static final String DEFAULT_TITLE = "<gold><bold>BONEMEAL";
+    static final String DEFAULT_TITLE = "<gold><bold>SLABBYTE";
     static final String DEFAULT_FOOTER = "<gray>SURVIVAL SMP";
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
 

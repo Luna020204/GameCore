@@ -94,11 +94,11 @@ class EconomyFlowTest {
 
         assertEquals(List.of(
                 "Economy, last 24h (admin adjustments shown apart)",
-                "Issued by play: +1500.00 (market.sell 1500.00 in 1, admin.grant 1000.00 in 1, admin)",
-                "Taken back by play: -615.00 (claim.purchase 615.00 in 1)",
-                "Net from play: +885.00 coins; admin adjustments +1000.00 coins",
+                "Issued by play: +$1,500 (market.sell $1,500 in 1, admin.grant $1,000 in 1, admin)",
+                "Taken back by play: -$615 (claim.purchase $615 in 1)",
+                "Net from play: +$885; admin adjustments +$1,000",
                 "Players (sale income / claim spending):",
-                "  Alice 1500.00 / 615.00 (income covers claims 2.43x)"), lines);
+                "  Alice $1,500 / $615 (income covers claims 2.43x)"), lines);
     }
 
     @Test

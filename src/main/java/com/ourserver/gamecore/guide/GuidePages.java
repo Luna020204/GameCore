@@ -18,6 +18,9 @@ public final class GuidePages {
     /** How often a terminal sells. TerminalSellCycle is package-private, so a test in its package checks they match. */
     public static final long TERMINAL_SELL_SECONDS = 60;
 
+    /** The server's tagline, under the overview's heading. */
+    static final String TAGLINE = "SURVIVAL · ECONOMY · AUTOMATION";
+
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
     private static final int STACK = 64;
     private static final long EXAMPLE_AREA = 32L * 32L;
@@ -51,7 +54,7 @@ public final class GuidePages {
     }
 
     private static String overview() {
-        return "<gold>How this server works</gold>"
+        return "<gold>How this server works</gold> <dark_gray>" + TAGLINE + "</dark_gray>"
                 + "\n<gray>1. <white>Claim land</white> so nobody can break your blocks or open your chests. <yellow>/guide claim"
                 + "\n<gray>2. <white>Build farms</white> and sell what they make to the server. <yellow>/guide sell"
                 + "\n<gray>3. <white>Condense bone meal</white> into one Condensed Bone Meal. <yellow>/guide condense"
@@ -64,7 +67,7 @@ public final class GuidePages {
         long days = ClaimService.STARTER_DURATION.toDays();
         return "<gold>Claims</gold>"
                 + "\n<gray>A <white>Claim Paper</white> claims land up to 32 × 32 ("
-                + number(ClaimService.STARTER_MAX_AREA) + " blocks) for " + days + " days. After that, renew it with coins (below)."
+                + number(ClaimService.STARTER_MAX_AREA) + " blocks) for " + days + " days. After that, renew it with dollars (below)."
                 + "\n<gray>Right-click it: an outline follows you. Stand where you want it and click"
                 + " <white>[Claim here]</white>. The paper is used up. A claim covers the full height."
                 + "\n<gray>New players get one free paper, the Starter Claim Voucher. Buy more with"
@@ -85,7 +88,7 @@ public final class GuidePages {
                 + " the server buys, and <white>/sell preview</white> shows what you would get without selling."
                 + "\n<gray><white>/market</white> shows the server's buy prices. Prices fall as more is sold and"
                 + " recover as those sales age past 24 hours."
-                + "\n<gray><white>/balance</white> shows your coins. Claims are paid from it.";
+                + "\n<gray><white>/balance</white> shows your balance in dollars. Claims are paid from it.";
     }
 
     private static String condense() {
@@ -116,9 +119,8 @@ public final class GuidePages {
         return String.format(Locale.ROOT, "%,d", value);
     }
 
-    /** A claim price in whole coins with thousands separators; claim prices are always whole coins. */
+    /** A claim price as players see every amount, such as {@code $1,291}. */
     private static String coins(long area, int days) {
-        String price = ClaimPricing.price(area, days).format();
-        return number(Long.parseLong(price.substring(0, price.indexOf('.')))) + " coins";
+        return ClaimPricing.price(area, days).display();
     }
 }

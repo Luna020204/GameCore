@@ -74,7 +74,7 @@ public final class ClaimCommand implements Listener {
     static final int MIN_SIDE = 4;
     /** The most one Claim Paper (or the Starter Claim Voucher) covers: 32 × 32. */
     static final long PAPER_MAX_AREA = ClaimService.STARTER_MAX_AREA;
-    /** How long a claim made with a paper lasts. Renewing it costs coins. */
+    /** How long a claim made with a paper lasts. Renewing it costs dollars. */
     static final Duration PAPER_DURATION = ClaimService.STARTER_DURATION;
     /** The largest square one paper covers. */
     static final int MAX_SIDE = (int) Math.sqrt(PAPER_MAX_AREA);
@@ -307,7 +307,7 @@ public final class ClaimCommand implements Listener {
                 .append(Component.text("Size: ", NamedTextColor.GRAY)).append(sizes)
                 .appendNewline()
                 .append(MINI_MESSAGE.deserialize("<dark_gray>Clicking claims it for 7 days and uses up one Claim Paper."
-                        + " After 7 days, renew it with coins."));
+                        + " After 7 days, renew it with dollars."));
     }
 
     private void place(Player player) {
@@ -350,7 +350,7 @@ public final class ClaimCommand implements Listener {
         }
         String uses = voucher ? "your Starter Claim Voucher" : "one Claim Paper";
         return text.appendNewline()
-                .append(button("[Claim it for 7 days]", NamedTextColor.GREEN, "/claim confirm", "Uses up " + uses + ". After 7 days, renew it with coins."))
+                .append(button("[Claim it for 7 days]", NamedTextColor.GREEN, "/claim confirm", "Uses up " + uses + ". After 7 days, renew it with dollars."))
                 .append(Component.space()).append(cancel)
                 .appendNewline().append(MINI_MESSAGE.deserialize("<gray>Clicking claims the land at once and uses up "
                         + uses + ". Until you choose, the corners cannot be moved."));
@@ -506,7 +506,7 @@ public final class ClaimCommand implements Listener {
     }
 
     /**
-     * Claims {@code area} for {@link #PAPER_DURATION}; after that the owner renews it with coins. The player's own Starter Claim
+     * Claims {@code area} for {@link #PAPER_DURATION}; after that the owner renews it with dollars. The player's own Starter Claim
      * Voucher is used first (the free claim, once per account); otherwise one Claim Paper. The paper
      * is taken before the claim is written and given back if it is refused, so it cannot be dropped
      * in between and kept.
@@ -594,9 +594,9 @@ public final class ClaimCommand implements Listener {
             player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Stand in your claim to renew it."));
             return;
         }
-        String price = ClaimPricing.price(active.claim().area().area(), days).format();
+        String price = ClaimPricing.price(active.claim().area().area(), days).display();
         if (!confirm) {
-            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Renew this claim for <d> more days: <white><p> coins</white>."
+            player.sendMessage(MINI_MESSAGE.deserialize("<gold>Renew this claim for <d> more days: <white><p></white>."
                             + "\n<gray>It will run until <e>. Type <white>/claim renew <d> confirm</white> to pay.",
                     TagResolver.resolver(Placeholder.unparsed("d", Integer.toString(days)), Placeholder.unparsed("p", price),
                             Placeholder.unparsed("e", TIME.format(Instant.ofEpochMilli(active.claim().expiresAt())
@@ -608,11 +608,11 @@ public final class ClaimCommand implements Listener {
 
     private Component purchaseMessage(ClaimService.PurchaseResult result) {
         return switch (result) {
-            case ClaimService.PurchaseResult.Paid paid -> describe("<green>Paid " + paid.price().format() + " coins.", paid.claim());
+            case ClaimService.PurchaseResult.Paid paid -> describe("<green>Paid " + paid.price().display() + ".", paid.claim());
             case ClaimService.PurchaseResult.Rejected rejected -> MINI_MESSAGE.deserialize("<red>Not done: <reason>",
                     Placeholder.unparsed("reason", explain(rejected.reason())));
             case ClaimService.PurchaseResult.NotPaid notPaid -> MINI_MESSAGE.deserialize(
-                    "<red>Not done: you need <p> coins. Check /balance.", Placeholder.unparsed("p", notPaid.price().format()));
+                    "<red>Not done: you need <p>. Check /balance.", Placeholder.unparsed("p", notPaid.price().display()));
         };
     }
 

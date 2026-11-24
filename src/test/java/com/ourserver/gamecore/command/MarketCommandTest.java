@@ -25,8 +25,9 @@ class MarketCommandTest {
         MarketPrice unknown = new MarketPrice(MarketResource.IRON, new BigDecimal("150"), new BigDecimal("300"), false);
 
         assertEquals("-", MarketCommand.changeText(unknown));
-        assertEquals(List.of("Server buy prices (coins per item, 24h change)", "- iron: 1.50 -",
-                        "Prices fall as more is sold and recover as sales age past 24 hours."),
+        assertEquals(List.of("Server buy prices (price per item, 24h change)", "- iron: $1.50 -",
+                        "Prices fall as more is sold and recover as sales age past 24 hours.",
+                        "Each price is for the next item. A sale pays its total, rounded down to the cent."),
                 List.of(PlainTextComponentSerializer.plainText().serialize(MarketCommand.board(List.of(unknown))).split("\n")));
     }
 
@@ -42,8 +43,8 @@ class MarketCommandTest {
     void theBoardShowsPriceTrendAndChangeButNoVolume() {
         String text = PlainTextComponentSerializer.plainText().serialize(MarketCommand.board(List.of(IRON_DOWN, BONE_UP)));
 
-        assertTrue(text.contains("iron: 1.50 ▼ -50.00%"), text);
-        assertTrue(text.contains("bone meal: 0.04 ▲ +14.29%"), text);
+        assertTrue(text.contains("iron: $1.50 ▼ -50.00%"), text);
+        assertTrue(text.contains("bone meal: $0.04 ▲ +14.29%"), text);
         assertFalse(text.contains("100000") || text.contains("threshold"), text);
     }
 }

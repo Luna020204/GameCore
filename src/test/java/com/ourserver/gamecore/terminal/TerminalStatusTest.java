@@ -53,7 +53,7 @@ class TerminalStatusTest {
     @Test
     void infoTextsReadNaturally() {
         assertEquals("none yet", TerminalCommand.lastSale(TerminalStatus.NEW, 0));
-        assertEquals("191.55 coins, 5 minutes ago",
+        assertEquals("$191.55, 5 minutes ago",
                 TerminalCommand.lastSale(TerminalStatus.NEW.withSale(19_155, 0), 5 * 60_000 + 30_000));
         assertEquals("just now", TerminalCommand.ago(59_000));
         assertEquals("1 hour ago", TerminalCommand.ago(3_600_000));

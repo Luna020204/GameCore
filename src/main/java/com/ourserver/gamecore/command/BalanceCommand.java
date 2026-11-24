@@ -171,8 +171,8 @@ public final class BalanceCommand implements Listener {
     }
 
     private static Component balance(Wallet wallet) {
-        return MINI_MESSAGE.deserialize("<green>Your balance: <amount> coins",
-                Placeholder.unparsed("amount", wallet.balance().format()));
+        return MINI_MESSAGE.deserialize("<green>Your balance: <amount>",
+                Placeholder.unparsed("amount", wallet.balance().display()));
     }
 
     // A started read, what to tell the player if it fails, and what to log then.

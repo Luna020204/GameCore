@@ -2,6 +2,7 @@ package com.ourserver.gamecore.command;
 
 import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketPrice;
+import com.ourserver.gamecore.economy.Money;
 import com.ourserver.gamecore.economy.MarketResource;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -91,7 +92,7 @@ final class MarketMenu implements Listener {
     static List<Component> lore(MarketPrice price) {
         List<Component> lore = new ArrayList<>();
         lore.add(plain(Component.text("Price: ", NamedTextColor.GRAY)
-                .append(Component.text(price.coinsNow().toPlainString() + " coins per item", NamedTextColor.WHITE))));
+                .append(Component.text(Money.displayRate(price.priceNow()) + " per item", NamedTextColor.WHITE))));
         Component trend = switch (price.trend()) {
             case UP -> Component.text("▲ ", NamedTextColor.GREEN);
             case DOWN -> Component.text("▼ ", NamedTextColor.RED);
@@ -100,6 +101,7 @@ final class MarketMenu implements Listener {
         };
         lore.add(plain(Component.text("24h: ", NamedTextColor.GRAY).append(trend)
                 .append(Component.text(MarketCommand.changeText(price), NamedTextColor.WHITE))));
+        lore.add(plain(Component.text(MarketCommand.PAYOUT_NOTE, NamedTextColor.DARK_GRAY)));
         lore.add(plain(Component.text("Refreshes every 5 minutes while open.", NamedTextColor.DARK_GRAY)));
         return lore;
     }

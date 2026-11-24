@@ -5,6 +5,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,6 +62,93 @@ class MoneyTest {
     void formatShowsTwoDecimals(long minor, String text) {
         assertEquals(text, Money.ofMinor(minor).format());
         assertEquals(Money.ofMinor(minor), Money.parse(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 | $0",
+            "100 | $1",
+            "10000 | $100",
+            "25000 | $250",
+            "100000 | $1,000",
+            "125000 | $1,250",
+            "150000 | $1,500",
+            "1000000000000000 | $10,000,000,000,000",
+    })
+    void wholeDollarsLeaveOutTheCents(long minor, String shown) {
+        assertEquals(shown, Money.ofMinor(minor).display());
+        assertEquals(shown, Money.display(minor));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1 | $0.01",
+            "5 | $0.05",
+            "25 | $0.25",
+            "50 | $0.50",
+            "1250 | $12.50",
+            "7550 | $75.50",
+            "99999 | $999.99",
+            "100001 | $1,000.01",
+            "125010 | $1,250.10",
+            "123456789 | $1,234,567.89",
+            "999999999999999 | $9,999,999,999,999.99",
+    })
+    void centsAreShownExactlyWithTwoDecimals(long minor, String shown) {
+        assertEquals(shown, Money.ofMinor(minor).display());
+        assertEquals(shown, Money.display(minor));
+    }
+
+    @Test
+    void negativeAndSignedAmountsUseTheSameForm() {
+        assertEquals("-$75.50", Money.display(-7550));
+        assertEquals("-$1,500", Money.display(-150_000));
+        assertEquals("-$0.01", Money.display(-1));
+        assertEquals("+$100", Money.displaySigned(10_000));
+        assertEquals("+$121.50", Money.displaySigned(12_150));
+        assertEquals("-$0.05", Money.displaySigned(-5));
+        assertEquals("-$75.50", Money.displaySigned(-7550));
+        assertEquals("$0", Money.displaySigned(0));
+        assertEquals("$92,233,720,368,547,758.07", Money.display(Long.MAX_VALUE), "above Money's limit, for reports");
+        assertEquals("-$92,233,720,368,547,758.08", Money.display(Long.MIN_VALUE));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "3.98 | $0.0398",
+            "1.234567 | $0.0123",
+            "0.01 | $0.0001",
+            "0.005 | $0.0001",
+            "125 | $1.25",
+            "150 | $1.50",
+            "25000 | $250",
+            "123456 | $1,234.56",
+            "12345678.9 | $123,456.789",
+            "0 | $0",
+    })
+    void pricesPerItemKeepUpToFourDecimals(String minor, String shown) {
+        assertEquals(shown, Money.displayRate(new BigDecimal(minor)));
+    }
+
+    @Test
+    void aTinyPricePerItemNeverReadsAsZero() {
+        assertEquals("<$0.0001", Money.displayRate(new BigDecimal("0.004")));
+        assertEquals("<$0.0001", Money.displayRate(new BigDecimal("0.0000001")));
+        assertEquals("$0.0001", Money.displayRate(new BigDecimal("0.005")), "half up at the fourth decimal");
+    }
+
+    @Test
+    void displayingChangesNeitherTheAmountNorTheStoredForm() {
+        Money amount = Money.parse("1250.00");
+        assertEquals("$1,250", amount.display());
+        assertEquals(125_000, amount.minor(), "100 minor units are still $1");
+        assertEquals(100, Money.MINOR_PER_COIN);
+        assertEquals("1250.00", amount.format(), "logs and typed amounts keep the plain form parse() reads");
+        assertEquals(amount, Money.parse(amount.format()));
+        assertEquals(Money.ofMinor(1250), Money.parse("12.50"), "amounts are not forced to whole dollars");
+        assertEquals("$12.50", Money.parse("12.50").display());
+        assertThrows(IllegalArgumentException.class, () -> Money.parse(amount.display()),
+                "admins still type amounts without $ or commas");
     }
 
     @Test

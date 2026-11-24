@@ -72,7 +72,7 @@ class ClaimPurchaseTest {
         assertEquals(Money.parse("1291.00"), ClaimPricing.price(1_024, 7));
         assertEquals(Money.parse("4608.00"), ClaimPricing.price(1_024, 30));
         assertEquals(Money.parse("147456.00"), ClaimPricing.price(32_768, 30));
-        assertEquals(Money.parse("1.00"), ClaimPricing.price(1, 3), "0.6 coins rounds up to 1");
+        assertEquals(Money.parse("1.00"), ClaimPricing.price(1, 3), "$0.60 rounds up to $1.00");
         assertThrows(IllegalArgumentException.class, () -> ClaimPricing.price(1_024, 5));
         assertThrows(IllegalArgumentException.class, () -> ClaimPricing.price(0, 3));
     }
