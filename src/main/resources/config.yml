@@ -123,6 +123,15 @@ welcome:
   # Server ticks between two lines, 1-20 (20 ticks = 1 second).
   line-interval-ticks: 8
 
+tab:
+  # The TAB list's header (SLABBYTE, SURVIVAL • ECONOMY) and footer: the viewer's own name, balance and
+  # claims, and players online, their ping and their world. Each player sees their own numbers. Only the
+  # header and footer are set: the player list, skins, names, scoreboards and the sidebar are untouched.
+  # Set false to leave the TAB list to Minecraft or another plugin.
+  enabled: true
+  # Server ticks between two refreshes, 20-1200 (80 = 4 seconds). A footer is sent only when it changed.
+  refresh-interval-ticks: 80
+
 sidebar:
   # The sidebar on the right of the screen: balance and claims (docs/sidebar.md).
   # It only reads; a player without a wallet, or whose wallet cannot be read, sees "-".

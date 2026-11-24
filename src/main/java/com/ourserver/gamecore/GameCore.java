@@ -47,6 +47,8 @@ import com.ourserver.gamecore.rtp.RtpCommand;
 import com.ourserver.gamecore.rtp.RtpSettings;
 import com.ourserver.gamecore.sidebar.BalanceSidebar;
 import com.ourserver.gamecore.sidebar.SidebarSettings;
+import com.ourserver.gamecore.tab.TabDashboard;
+import com.ourserver.gamecore.tab.TabSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
 import com.ourserver.gamecore.travel.CombatTags;
 import com.ourserver.gamecore.travel.HomeCommand;
@@ -73,6 +75,7 @@ public final class GameCore extends JavaPlugin {
     private CustomItems customItems;
     private TerminalModule terminal;
     private BalanceSidebar sidebar;
+    private TabDashboard tab;
     private WelcomeChat welcome;
 
     @Override
@@ -243,6 +246,12 @@ public final class GameCore extends JavaPlugin {
                 services.claims().index());
         sidebar.start();
 
+        // The TAB list's header and footer: the viewer's own profile and the server. stop() in onDisable.
+        // It never touches scoreboards, so the sidebar above is unaffected.
+        tab = new TabDashboard(this, TabSettings.parse(getConfig()::get), services.wallets(),
+                services.claims().index());
+        tab.start();
+
         // Last, so logins are only recorded once everything else has started.
         getServer().getPluginManager().registerEvents(new PlayerLoginListener(services.loginHandler()), this);
     }
@@ -253,6 +262,10 @@ public final class GameCore extends JavaPlugin {
         if (welcome != null) {
             welcome.stopAll();
             welcome = null;
+        }
+        if (tab != null) {
+            tab.stop();
+            tab = null;
         }
         if (sidebar != null) {
             sidebar.stop();

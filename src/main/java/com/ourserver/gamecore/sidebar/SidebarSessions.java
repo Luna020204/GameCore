@@ -25,8 +25,10 @@ import java.util.function.Function;
  *   <li>A missing wallet or a failed lookup gives an empty balance, shown as {@code -}. Lookups only
  *       read: a wallet is never created here.</li>
  * </ul>
+ *
+ * <p>Public so the TAB dashboard can keep its own sessions the same way; it does not share the sidebar's.
  */
-final class SidebarSessions {
+public final class SidebarSessions {
 
     private final Function<UUID, CompletableFuture<Optional<Wallet>>> lookup;
     private final Executor mainThread;
@@ -41,7 +43,7 @@ final class SidebarSessions {
      * @param failed     told on the main thread of the first failed lookup of a session, and of the
      *                   first one after a success
      */
-    SidebarSessions(Function<UUID, CompletableFuture<Optional<Wallet>>> lookup, Executor mainThread,
+    public SidebarSessions(Function<UUID, CompletableFuture<Optional<Wallet>>> lookup, Executor mainThread,
                     BiConsumer<UUID, Optional<Money>> updated, BiConsumer<UUID, Throwable> failed) {
         this.lookup = Objects.requireNonNull(lookup, "lookup");
         this.mainThread = Objects.requireNonNull(mainThread, "mainThread");
@@ -50,26 +52,26 @@ final class SidebarSessions {
     }
 
     /** Starts a session with an unknown balance, replacing an older one of the same player. */
-    void open(UUID player) {
+    public void open(UUID player) {
         sessions.put(Objects.requireNonNull(player, "player"), new Session());
     }
 
-    void close(UUID player) {
+    public void close(UUID player) {
         sessions.remove(player);
     }
 
-    boolean isOpen(UUID player) {
+    public boolean isOpen(UUID player) {
         return sessions.containsKey(player);
     }
 
     /** The last balance read for this session, empty if unknown. */
-    Optional<Money> balance(UUID player) {
+    public Optional<Money> balance(UUID player) {
         Session session = sessions.get(player);
         return session == null ? Optional.empty() : session.balance;
     }
 
     /** Starts reading the balance again, unless the session is closed or a read is still running. */
-    void refresh(UUID player) {
+    public void refresh(UUID player) {
         Session session = sessions.get(player);
         if (session == null || session.reading) {
             return;
