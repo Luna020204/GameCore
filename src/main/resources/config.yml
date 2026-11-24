@@ -112,6 +112,17 @@ home:
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
 
+welcome:
+  # A decorated welcome in a new player's own chat, on their first join only: cyan, mint and gold
+  # lines (WELCOME TO <server-name>, the tagline, a clickable /guide) arrive one by one over about
+  # two seconds and stay in their chat history. Returning players, and anyone the world already has
+  # player data for, do not get it. Nobody else sees it. No title, action bar, particles or sound.
+  # While it is on, it replaces the first-join /guide hint. /gcwelcome shows it to you (operators),
+  # even while it is off.
+  enabled: true
+  # Server ticks between two lines, 1-20 (20 ticks = 1 second).
+  line-interval-ticks: 8
+
 sidebar:
   # The sidebar on the right of the screen: balance and claims (docs/sidebar.md).
   # It only reads; a player without a wallet, or whose wallet cannot be read, sees "-".
