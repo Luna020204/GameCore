@@ -112,6 +112,13 @@ home:
   # A player hit by another player within this many seconds cannot use /home (0-3600).
   combat-seconds: 15
 
+terminal-model:
+  # Draw the SlabByte Sell Terminal MK-I machine over every Auto-Sell Terminal. Players need the
+  # slabbyte resource pack (resourcepacks/slabbyte) to see it; without the pack they see the barrel
+  # as before. The terminal stays a barrel either way: stock, hoppers, sales and owners are unchanged.
+  # false removes the models and leaves plain barrels.
+  enabled: true
+
 welcome:
   # A decorated welcome in a new player's own chat, on their first join only: cyan, mint and gold
   # lines (WELCOME TO <server-name>, the tagline, a clickable /guide) arrive one by one over about

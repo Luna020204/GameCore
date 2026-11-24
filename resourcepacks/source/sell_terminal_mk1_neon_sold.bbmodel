@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "sell_terminal_mk1_neon_sold",
+  "parent": "",
+  "ambientocclusion": true,
+  "front_gui_light": false,
+  "visible_box": [1, 1, 0],
+  "variable_placeholders": "",
+  "variable_placeholder_buttons": [],
+  "unhandled_root_fields": {},
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "letters",
+      "box_uv": false,
+      "rescale": false,
+      "locked": false,
+      "light_emission": 0,
+      "render_order": "default",
+      "allow_mirror_modeling": true,
+      "from": [2.5, 7.5, 16.35],
+      "to": [13.5, 12, 16.35],
+      "autouv": 0,
+      "color": 0,
+      "origin": [8, 8, 8],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "east": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "south": {
+          "uv": [0, 0, 11, 4.5],
+          "texture": 0
+        },
+        "west": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "up": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "down": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "b879f336-42e0-46e7-88ba-23b8d8eddb0c"
+    },
+    {
+      "name": "status_led",
+      "box_uv": false,
+      "rescale": false,
+      "locked": false,
+      "light_emission": 0,
+      "render_order": "default",
+      "allow_mirror_modeling": true,
+      "from": [12, 2.75, 16.25],
+      "to": [13, 3.75, 16.25],
+      "autouv": 0,
+      "color": 0,
+      "origin": [8, 8, 8],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "east": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "south": {
+          "uv": [12.5, 12.5, 14.5, 14.5],
+          "texture": 0
+        },
+        "west": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "up": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        },
+        "down": {
+          "uv": [0, 0, 0, 0],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "8ef7a621-74ba-4154-9c41-ee49cda365c5"
+    }
+  ],
+  "outliner": ["b879f336-42e0-46e7-88ba-23b8d8eddb0c", "8ef7a621-74ba-4154-9c41-ee49cda365c5"],
+  "textures": [
+    {
+      "path": "",
+      "name": "neon_sold.png",
+      "folder": "block/sell_terminal_mk1",
+      "namespace": "slabbyte",
+      "id": "0",
+      "group": "",
+      "width": 32,
+      "height": 32,
+      "uv_width": 16,
+      "uv_height": 16,
+      "particle": true,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": true,
+      "uuid": "8a0dffc3-94c4-40c3-b7f7-4c8fb3cba046",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAC8SURBVFhH7ZTNDcIwDIU9TbfgmCMbdBIkVmE6TixhlKhBD/PSPg6Qiz/JUu3az1b+zMzMS1m8lBWs+hhDfxFqWo4EFDlYF2X+utXt1bQcCSwK9iE6GGCYI0GEcEWG4kqOBNmCKEjFlRyZcKDehFhsqznMkSCn+XAAEo/fX92CXtytCYQ4NsFY9F+DxD5DyAqwex7fBRyS5egrkCRJkiRJ8g9Ofjmjxf8/pza9+8OvfvNpA9TmUweYugXJHk8T6Kort7ZBDAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "display": {
+    "gui": {
+      "translation": [0, 0, 0],
+      "rotation": [30, 225, 0],
+      "scale": [0.625, 0.625, 0.625]
+    },
+    "ground": {
+      "translation": [0, 3, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.25, 0.25, 0.25]
+    },
+    "fixed": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.5, 0.5, 0.5]
+    },
+    "thirdperson_righthand": {
+      "translation": [0, 2.5, 0],
+      "rotation": [75, 45, 0],
+      "scale": [0.375, 0.375, 0.375]
+    },
+    "firstperson_righthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 45, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "firstperson_lefthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 225, 0],
+      "scale": [0.4, 0.4, 0.4]
+    }
+  }
+}

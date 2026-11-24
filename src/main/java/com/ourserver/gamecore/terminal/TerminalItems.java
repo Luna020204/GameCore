@@ -42,7 +42,8 @@ public final class TerminalItems {
                             .decoration(TextDecoration.ITALIC, false),
                     Component.text("자원 자동 판매 장치", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false))
-                    .withEnchantGlint());
+                    .withEnchantGlint()
+                    .withModel(TerminalModel.MODEL_KEY));
 
     private static final List<CustomItemDefinition> DEFINITIONS = List.of(TERMINAL_FRAME, AUTO_SELL_TERMINAL);
 

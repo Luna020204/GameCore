@@ -38,6 +38,7 @@ public final class TerminalModule {
     private final ClaimIndex claims;
     private TerminalSellCycle sellCycle;
     private TerminalInspector inspector;
+    private TerminalModels models;
 
     public TerminalModule(Plugin plugin, CustomItems items, SellService sales, SellableItems sellable, ClaimIndex claims,
                           com.ourserver.gamecore.admin.AutoSellSwitch autoSell) {
@@ -64,7 +65,16 @@ public final class TerminalModule {
         // Players already online (a plugin reload) do not join again; settle their records now.
         server.getOnlinePlayers().forEach(journal::recover);
         plugins.registerEvents(new TerminalProtectionListener(blocks), plugin);
+        // The SlabByte Sell Terminal MK-I drawn over each terminal; the barrel and its data stay as they are.
+        if (TerminalModel.enabled(plugin.getConfig()::get)) {
+            models = new TerminalModels(plugin, blocks, new TerminalNeonStatus(server, blocks, claims, items.identifier(),
+                    sellable, sales, autoSell));
+            models.start();
+        }
         sellCycle = new TerminalSellCycle(plugin, blocks, claims, items.identifier(), sellable, sales, autoSell);
+        if (models != null) {
+            sellCycle.onSold(models::sold);
+        }
         sellCycle.start();
         // GDD 6.2: chunk state and AFK owners every 5 minutes. Its timer ends with every other task in onDisable.
         new TerminalCensus(plugin, blocks, claims, autoSell, plugin.getDataFolder().toPath()).start();
@@ -91,6 +101,10 @@ public final class TerminalModule {
 
     /** Stops the sell cycle and removes the recipes. Safe to call more than once. */
     public void disable() {
+        if (models != null) {
+            models.stop();
+            models = null;
+        }
         if (sellCycle != null) {
             sellCycle.stop();
         }

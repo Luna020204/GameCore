@@ -1,0 +1,65 @@
+{
+  "credit": "SlabByte Sell Terminal MK-I neon layer: WORK (work), drawn at full brightness. Source: resourcepacks/source/sell_terminal_mk1_neon_work.bbmodel",
+  "gui_light": "side",
+  "textures": {
+    "particle": "slabbyte:block/sell_terminal_mk1/casing",
+    "neon_work": "slabbyte:block/sell_terminal_mk1/neon_work",
+    "casing": "slabbyte:block/sell_terminal_mk1/casing"
+  },
+  "elements": [
+    {
+      "name": "letters",
+      "from": [2.5, 7.5, 16.35],
+      "to": [13.5, 12, 16.35],
+      "faces": {
+        "south": {
+          "uv": [0, 0, 11, 4.5],
+          "texture": "#neon_work"
+        }
+      }
+    },
+    {
+      "name": "status_led",
+      "from": [12, 2.75, 16.25],
+      "to": [13, 3.75, 16.25],
+      "faces": {
+        "south": {
+          "uv": [12.5, 12.5, 14.5, 14.5],
+          "texture": "#neon_work"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "translation": [0, 0, 0],
+      "rotation": [30, 225, 0],
+      "scale": [0.625, 0.625, 0.625]
+    },
+    "ground": {
+      "translation": [0, 3, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.25, 0.25, 0.25]
+    },
+    "fixed": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [0.5, 0.5, 0.5]
+    },
+    "thirdperson_righthand": {
+      "translation": [0, 2.5, 0],
+      "rotation": [75, 45, 0],
+      "scale": [0.375, 0.375, 0.375]
+    },
+    "firstperson_righthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 45, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "firstperson_lefthand": {
+      "translation": [0, 0, 0],
+      "rotation": [0, 225, 0],
+      "scale": [0.4, 0.4, 0.4]
+    }
+  }
+}

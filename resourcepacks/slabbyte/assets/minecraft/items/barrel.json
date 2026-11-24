@@ -1,0 +1,48 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+      {
+        "when": "slabbyte:sell_terminal_mk1",
+        "model": {
+          "type": "minecraft:model",
+          "model": "slabbyte:item/sell_terminal_mk1"
+        }
+      },
+      {
+        "when": "slabbyte:sell_terminal_mk1_neon",
+        "model": {
+          "type": "minecraft:model",
+          "model": "slabbyte:item/sell_terminal_mk1_neon"
+        }
+      },
+      {
+        "when": "slabbyte:sell_terminal_mk1_neon_work",
+        "model": {
+          "type": "minecraft:model",
+          "model": "slabbyte:item/sell_terminal_mk1_neon_work"
+        }
+      },
+      {
+        "when": "slabbyte:sell_terminal_mk1_neon_sold",
+        "model": {
+          "type": "minecraft:model",
+          "model": "slabbyte:item/sell_terminal_mk1_neon_sold"
+        }
+      },
+      {
+        "when": "slabbyte:sell_terminal_mk1_neon_no_price",
+        "model": {
+          "type": "minecraft:model",
+          "model": "slabbyte:item/sell_terminal_mk1_neon_no_price"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:block/barrel"
+    }
+  }
+}
