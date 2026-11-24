@@ -54,6 +54,9 @@ import com.ourserver.gamecore.travel.HomeSettings;
 import com.ourserver.gamecore.travel.WorldBorders;
 import com.ourserver.gamecore.terminal.TerminalItems;
 import com.ourserver.gamecore.terminal.TerminalModule;
+import com.ourserver.gamecore.welcome.WelcomeChat;
+import com.ourserver.gamecore.welcome.WelcomeCommand;
+import com.ourserver.gamecore.welcome.WelcomeSettings;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.time.Clock;
@@ -70,6 +73,7 @@ public final class GameCore extends JavaPlugin {
     private CustomItems customItems;
     private TerminalModule terminal;
     private BalanceSidebar sidebar;
+    private WelcomeChat welcome;
 
     @Override
     public void onEnable() {
@@ -180,7 +184,15 @@ public final class GameCore extends JavaPlugin {
 
         GuideCommand guide = new GuideCommand(this, getConfig().getString(GuideCommand.SERVER_NAME_KEY, ""));
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> guide.register(event.registrar()));
-        getServer().getPluginManager().registerEvents(guide, this);
+        // The chat welcome on a player's first join. It points to /guide itself, so while it is on the
+        // first-join hint is left out and nobody is welcomed twice. stopAll() in onDisable.
+        welcome = new WelcomeChat(this, WelcomeSettings.parse(getConfig()::get));
+        getServer().getPluginManager().registerEvents(welcome, this);
+        if (!welcome.settings().enabled()) {
+            getServer().getPluginManager().registerEvents(guide, this);
+        }
+        WelcomeCommand welcomeCommand = new WelcomeCommand(this, welcome);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> welcomeCommand.register(event.registrar()));
 
         TickMonitor ticks = new TickMonitor(this, getDataFolder().toPath(),
                 PerformanceSettings.parse(getConfig().get(PerformanceSettings.STALL_KEY)));
@@ -238,6 +250,10 @@ public final class GameCore extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
+        if (welcome != null) {
+            welcome.stopAll();
+            welcome = null;
+        }
         if (sidebar != null) {
             sidebar.stop();
             sidebar = null;

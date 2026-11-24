@@ -14,7 +14,11 @@
 
 GameCore에서 브랜드가 보이는 곳:
 
-- **첫 접속 환영:** `config.yml`의 `server-name`(기본 `SlabByte`) → `Welcome to SlabByte! Type /guide ...`.
+- **채팅 환영 (`welcome`):** **처음 접속한 플레이어에게만**, 본인 채팅에만, 테두리·`WELCOME TO SLABBYTE`·`SURVIVAL • ECONOMY • AUTOMATION`·`Your adventure begins here!`·클릭하면 실행되는 `/guide` 6줄이 약 2초에 걸쳐 한 줄씩 나타나고 채팅 기록에 그대로 남습니다. 색은 Cyan `#2EE6FF`, Mint `#5CFFB5`, Gold `#FFC94A`와 RGB 그라데이션입니다. 제목(Title), ActionBar, 파티클, 사운드는 쓰지 않습니다.
+  - 서버가 보낸 채팅은 수정하거나 지울 수 없습니다(Paper는 서명된 플레이어 채팅만 삭제 가능). 그래서 색이 흐르는 효과 대신 줄 단위로 나타나는 방식이고, 각 줄은 한 번만 보냅니다. 채팅을 빈 줄로 밀어내는 방식은 다른 대화 기록을 지우므로 쓰지 않습니다.
+  - 처음 접속인지는 Paper의 `Player#hasPlayedBefore()`로 판단합니다. 월드에 그 플레이어의 저장 데이터(`playerdata`)가 없을 때만 처음 접속이고, 데이터는 접속을 끊을 때 저장됩니다. 그래서 이 기능 이전부터 플레이한 사람, 재접속한 사람, 환영 도중 나갔다 다시 들어온 사람은 자동 재생되지 않습니다. GameCore DB에는 아무것도 저장하지 않습니다. 보상은 없습니다.
+  - 접속 종료 시 남은 줄은 보내지 않습니다. `welcome.enabled: false`로 끌 수 있고, 켜져 있으면 아래 첫 접속 안내는 보내지 않습니다(중복 방지). `welcome.line-interval-ticks`(기본 8, 1~20)로 줄 간격을 바꿉니다. 운영자는 `/gcwelcome`으로 미리 봅니다.
+- **첫 접속 안내:** 채팅 환영이 꺼져 있을 때만, `server-name`(기본 `SlabByte`) → `Welcome to SlabByte! Type /guide ...`.
 - **사이드바 제목:** `sidebar.title`(기본 `<gold><bold>SLABBYTE`). 맨 아래 줄은 `SURVIVAL SMP` 그대로이고, 태그라인은 사이드바에 넣지 않습니다.
 - **`/guide` 개요:** 제목 옆에 태그라인 `SURVIVAL · ECONOMY · AUTOMATION`.
 
