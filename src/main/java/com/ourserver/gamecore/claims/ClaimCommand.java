@@ -49,7 +49,8 @@ import java.util.logging.Level;
  *   <li>{@code /claim pos1}, {@code /claim pos2}: mark the two corners where you stand, for any
  *       rectangle. The selection is kept until you log out.</li>
  *   <li>{@code /claim info}: the claim you are standing in.</li>
- *   <li>{@code /claim list}: your claims.</li>
+ *   <li>{@code /claim list}: your claims, numbered, each with a teleport button.</li>
+ *   <li>{@code /claim tp [n]}: go to your claim {@code n}; with one claim the number can be left out.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
  *       gives or takes a role in the claim they stand in (GC-103).</li>
  *   <li>{@code /claim confirm}: claims your selection for its first 7 days, using up your Starter
@@ -104,6 +105,8 @@ public final class ClaimCommand implements Listener {
     private final Map<UUID, Integer> placing = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> starterUsed = id -> { };
     private volatile ClaimTickets tickets = ClaimTickets.NONE;
+    private volatile ClaimTeleporter teleporter = (player, area, name, arrived) ->
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>Teleporting to claims is not available right now."));
     private final ClaimOutline outline;
     // MS-107: /claim border on|off, or null when the command is built without it.
     private final ClaimBorders borders;
@@ -138,6 +141,11 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("show").executes(context -> withPlayer(context, this::show)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("tp")
+                        .executes(context -> withPlayer(context, player -> teleport(player, 0)))
+                        .then(Commands.argument("number", IntegerArgumentType.integer(1, ClaimService.MAX_ACTIVE_CLAIMS))
+                                .executes(context -> withPlayer(context, player -> teleport(player,
+                                        IntegerArgumentType.getInteger(context, "number"))))))
                 .then(Commands.literal("cancel").executes(context -> withPlayer(context, this::cancel)))
                 .then(Commands.literal("paper")
                         .executes(context -> withPlayer(context, player -> tickets.buyPaper(player, false)))
@@ -478,20 +486,83 @@ public final class ClaimCommand implements Listener {
 
     private void list(Player player) {
         long now = System.currentTimeMillis();
-        reply(claims.claimsOf(player.getUniqueId()), player.getUniqueId(), owned -> {
-            List<Claim> active = owned.stream().filter(claim -> claim.isActiveAt(now)).toList();
-            if (active.isEmpty()) {
-                return MINI_MESSAGE.deserialize("<gray>You have no active claims.");
+        reply(claims.claimsOf(player.getUniqueId()), player.getUniqueId(), owned -> claimList(active(owned, now)));
+    }
+
+    /** The owner's active claims, oldest first: the order {@code /claim list} numbers them in. */
+    static List<Claim> active(List<Claim> owned, long now) {
+        return owned.stream().filter(claim -> claim.isActiveAt(now))
+                .sorted(java.util.Comparator.comparingLong(Claim::createdAt).thenComparing(Claim::claimId)).toList();
+    }
+
+    /** "Your active claims": one numbered line per claim with a [Teleport] button. */
+    static Component claimList(List<Claim> active) {
+        if (active.isEmpty()) {
+            return MINI_MESSAGE.deserialize("<gray>You have no active claims.");
+        }
+        Component text = MINI_MESSAGE.deserialize("<gold>Your active claims (" + active.size() + "):");
+        for (int i = 0; i < active.size(); i++) {
+            Claim claim = active.get(i);
+            ClaimArea area = claim.area();
+            int number = i + 1;
+            text = text.appendNewline()
+                    .append(Component.text(number + ". " + area.minX() + "," + area.minZ() + " to " + area.maxX() + ","
+                            + area.maxZ() + " (" + area.area() + " blocks), until "
+                            + TIME.format(Instant.ofEpochMilli(claim.expiresAt())) + " ", NamedTextColor.GRAY))
+                    .append(button("[Teleport]", NamedTextColor.AQUA, "/claim tp " + number, "Go to claim " + number));
+        }
+        return text;
+    }
+
+    // /claim tp [n]: one of the player's own claims, numbered as in /claim list.
+    private void teleport(Player player, int number) {
+        UUID id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        claims.claimsOf(id).whenComplete((owned, failure) -> {
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    Player online = plugin.getServer().getPlayer(id);
+                    if (online == null) {
+                        return;
+                    }
+                    if (failure != null) {
+                        plugin.getLogger().log(Level.WARNING, "/claim tp failed for " + id, failure);
+                        online.sendMessage(FAILED);
+                        return;
+                    }
+                    List<Claim> active = active(owned, now);
+                    if (active.isEmpty()) {
+                        online.sendMessage(MINI_MESSAGE.deserialize("<yellow>You have no active claims to go to."));
+                        return;
+                    }
+                    int pick = number == 0 && active.size() == 1 ? 1 : number;
+                    if (pick == 0) {
+                        online.sendMessage(claimList(active));
+                        return;
+                    }
+                    if (pick > active.size()) {
+                        online.sendMessage(MINI_MESSAGE.deserialize("<yellow>You have " + active.size()
+                                + (active.size() == 1 ? " claim" : " claims") + ". Type <white>/claim list</white> to see them."));
+                        return;
+                    }
+                    ClaimArea area = active.get(pick - 1).area();
+                    // On arrival, outline the claim so its edges are visible.
+                    teleporter.teleport(online, area, "claim " + pick, () -> {
+                        Player arrived = plugin.getServer().getPlayer(id);
+                        if (arrived != null) {
+                            outline.show(arrived, area, ClaimOutline.Kind.OWN_CLAIM);
+                        }
+                    });
+                });
+            } catch (RuntimeException ignored) {
+                // The plugin is being disabled.
             }
-            StringBuilder text = new StringBuilder("<gold>Your active claims (" + active.size() + "):");
-            for (Claim claim : active) {
-                ClaimArea area = claim.area();
-                text.append("\n<gray>- ").append(area.minX()).append(",").append(area.minZ()).append(" to ")
-                        .append(area.maxX()).append(",").append(area.maxZ()).append(" (").append(area.area())
-                        .append(" blocks), until ").append(TIME.format(Instant.ofEpochMilli(claim.expiresAt())));
-            }
-            return MINI_MESSAGE.deserialize(text.toString());
         });
+    }
+
+    /** From now on {@code /claim tp} uses {@code teleporter}. */
+    public void useTeleporter(ClaimTeleporter teleporter) {
+        this.teleporter = Objects.requireNonNull(teleporter, "teleporter");
     }
 
     // /claim confirm: the selection, claimed with a paper.

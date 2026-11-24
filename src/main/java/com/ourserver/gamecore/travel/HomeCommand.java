@@ -8,9 +8,12 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import com.ourserver.gamecore.claims.ClaimArea;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -22,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.logging.Level;
 
 /**
  * {@code /sethome [n]} saves numbered home {@code n} (1 when left out) where the player stands,
@@ -164,5 +168,123 @@ public final class HomeCommand {
                     + settings.cooldown().toSeconds() + " s.", NamedTextColor.GREEN));
         });
         return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * {@code /claim tp}: takes the player to a safe spot near the middle of {@code area}. It shares
+     * the cooldown and the fight block with {@code /home}, and spends the cooldown only on success.
+     */
+    public void toClaim(Player player, ClaimArea area, String name, Runnable onArrival) {
+        UUID id = player.getUniqueId();
+        Optional<String> blocked = rules.blocked(id, System.currentTimeMillis(), "/claim tp");
+        if (blocked.isPresent()) {
+            player.sendMessage(Component.text(blocked.get(), NamedTextColor.YELLOW));
+            return;
+        }
+        World world = plugin.getServer().getWorld(area.world());
+        if (world == null) {
+            player.sendMessage(Component.text("The world of " + name + " is not loaded.", NamedTextColor.RED));
+            return;
+        }
+        List<int[]> columns = TeleportSpots.candidates(area.minX(), area.minZ(), area.maxX(), area.maxZ());
+        int[] centre = columns.getFirst();
+        world.getChunkAtAsync(centre[0] >> 4, centre[1] >> 4).whenComplete((chunk, failure) -> {
+            // Paper completes chunk futures on the main thread.
+            Player online = plugin.getServer().getPlayer(id);
+            if (online == null || !plugin.isEnabled()) {
+                return;
+            }
+            if (failure != null) {
+                plugin.getLogger().log(Level.WARNING, "/claim tp could not load a chunk", failure);
+            }
+            Optional<Location> spot = failure == null ? safeSpot(world, columns) : Optional.empty();
+            if (spot.isEmpty()) {
+                online.sendMessage(Component.text("Could not find a safe spot in the middle of " + name
+                        + ". Stand in it, set a home with /sethome and use /home instead.", NamedTextColor.RED));
+                return;
+            }
+            Location target = spot.get();
+            target.setYaw(online.getLocation().getYaw());
+            target.setPitch(online.getLocation().getPitch());
+            Runnable landed = Objects.requireNonNull(onArrival, "onArrival");
+            online.teleportAsync(target).whenComplete((done, error) -> {
+                Player arrived = plugin.getServer().getPlayer(id);
+                if (arrived == null) {
+                    return;
+                }
+                if (error != null || !Boolean.TRUE.equals(done)) {
+                    arrived.sendMessage(Component.text("The teleport did not happen. Try again.", NamedTextColor.RED));
+                    return;
+                }
+                rules.used(id, System.currentTimeMillis());
+                arrived.sendMessage(Component.text("Welcome to your " + name + ". Its edge shows for 10 seconds"
+                        + " (/claim show shows it again). You can teleport again in " + settings.cooldown().toSeconds()
+                        + " s.", NamedTextColor.GREEN));
+                landed.run();
+            });
+        });
+    }
+
+    // Main thread. The first safe column whose chunk is loaded (the centre's chunk always is); with no dry
+    // ground, the first column with open water on top.
+    private static Optional<Location> safeSpot(World world, List<int[]> columns) {
+        Optional<Location> dry = dryGround(world, columns);
+        if (dry.isPresent() || world.getEnvironment() == World.Environment.NETHER) {
+            return dry;
+        }
+        for (int[] column : columns) {
+            if (!world.isChunkLoaded(column[0] >> 4, column[1] >> 4)) {
+                continue;
+            }
+            Block top = world.getHighestBlockAt(column[0], column[1], HeightMap.WORLD_SURFACE);
+            Block feet = top.getRelative(0, 1, 0);
+            Block head = top.getRelative(0, 2, 0);
+            if (TeleportSpots.safeOnWater(top.getType().name(), feet.getType().name(), feet.isPassable() && !feet.isLiquid(),
+                    head.getType().name(), head.isPassable() && !head.isLiquid())) {
+                return Optional.of(new Location(world, column[0] + 0.5, top.getY() + 1, column[1] + 0.5));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Location> dryGround(World world, List<int[]> columns) {
+        for (int[] column : columns) {
+            int x = column[0];
+            int z = column[1];
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                continue;
+            }
+            Optional<Integer> y = world.getEnvironment() == World.Environment.NETHER
+                    ? netherFloor(world, x, z) : surface(world, x, z);
+            if (y.isPresent()) {
+                return Optional.of(new Location(world, x + 0.5, y.get() + 1, z + 0.5));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Integer> surface(World world, int x, int z) {
+        Block ground = world.getHighestBlockAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+        return standable(ground) ? Optional.of(ground.getY()) : Optional.empty();
+    }
+
+    // The Nether has a bedrock roof, so search down from under it for the first floor with room above.
+    private static Optional<Integer> netherFloor(World world, int x, int z) {
+        int top = Math.min(world.getLogicalHeight(), world.getMaxHeight()) - 3;
+        for (int y = top; y > world.getMinHeight(); y--) {
+            Block ground = world.getBlockAt(x, y, z);
+            if (standable(ground)) {
+                return Optional.of(y);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean standable(Block ground) {
+        Block feet = ground.getRelative(0, 1, 0);
+        Block head = ground.getRelative(0, 2, 0);
+        return TeleportSpots.safe(ground.getType().name(), ground.getType().isSolid(),
+                feet.getType().name(), feet.isPassable() && !feet.isLiquid(),
+                head.getType().name(), head.isPassable() && !head.isLiquid());
     }
 }
