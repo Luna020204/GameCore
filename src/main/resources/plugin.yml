@@ -30,6 +30,9 @@ permissions:
   gamecore.rtp:
     description: Allows /rtp, a random teleport into the wild
     default: true
+  gamecore.crafter:
+    description: Allows /crafter compress on a Crafter in a claim you own (when compression.crafter.enabled is true)
+    default: true
   gamecore.home:
     description: Allows /sethome, /home and /homes for numbered homes
     default: true
