@@ -41,8 +41,8 @@ class AdminCommandTest {
 
     @Test
     void curvePricesInMinorUnitsAreShownAsCoins() {
-        assertEquals("1.5000", AdminCommand.coins(new java.math.BigDecimal("150")));
-        assertEquals("0.0123", AdminCommand.coins(new java.math.BigDecimal("1.234567")));
+        assertEquals("$1.50", AdminCommand.coins(new java.math.BigDecimal("150")));
+        assertEquals("$0.0123", AdminCommand.coins(new java.math.BigDecimal("1.234567")));
     }
 
     @Test

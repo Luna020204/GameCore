@@ -1,6 +1,6 @@
 # GameCore
 
-우리 Minecraft 서버의 핵심 게임 시스템(Claim, 경제, 응축, 자동 판매 터미널 등)을 담은 Paper 플러그인입니다.
+우리 Minecraft 서버 **SlabByte**(Survival SMP, `SURVIVAL · ECONOMY · AUTOMATION`)의 핵심 게임 시스템(Claim, 경제, 응축, 자동 판매 터미널 등)을 담은 Paper 플러그인입니다. 브랜드와 화폐 정책은 [docs/branding.md](docs/branding.md)에 있습니다.
 
 ## 요구 사항
 
@@ -191,7 +191,7 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 | 키 | 기본값 | 허용 범위 | 설명 |
 |---|---|---|---|
 | `identity.login-timeout-seconds` | `5` | 정수 1~30 | 접속하는 플레이어가 계정 기록을 기다리는 최대 시간 |
-| `economy.starting-balance-minor` | `0` | 정수 0~10^15 | 지갑을 새로 만들 때 한 번 지급하는 금액(100 minor = 1 coin). 바꿔도 이미 있는 지갑에는 소급하지 않습니다 |
+| `economy.starting-balance-minor` | `0` | 정수 0~10^15 | 지갑을 새로 만들 때 한 번 지급하는 금액(100 minor = $1). 바꿔도 이미 있는 지갑에는 소급하지 않습니다 |
 
 기존 `config.yml`에 이 키가 없으면 기본값(5초, 0 minor)을 씁니다. 값이 잘못되면 데이터베이스 설정과 같이 `Invalid settings in config.yml: ...`를 남기고 GameCore가 비활성화됩니다.
 
@@ -213,8 +213,8 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 | 명령어 | 동작 |
 |---|---|
-| `/balance`, `/bal` | 자기 지갑 잔액을 보여 줍니다. 예: `Your balance: 12.34 coins`(100 minor = 1 coin) |
-| `/balance history [page]` | 자기 지갑 내역을 최신순으로 8개씩 보여 줍니다(1~10페이지). 예: `+121.50 Auto-Sell Terminal payout · 5m ago · balance 1121.50` |
+| `/balance`, `/bal` | 자기 지갑 잔액을 보여 줍니다. 예: `Your balance: $1,250`(100 minor = $1) |
+| `/balance history [page]` | 자기 지갑 내역을 최신순으로 8개씩 보여 줍니다(1~10페이지). 예: `+$121.50 Auto-Sell Terminal payout · 5m ago · balance $1,121.50` |
 
 - `gamecore.balance` 권한이 필요하고 기본값은 모든 플레이어 허용입니다. 다른 플레이어의 잔액은 볼 수 없고, 콘솔과 커맨드 블록에서는 쓸 수 없습니다.
 - 조회만 합니다. 지갑을 만들거나 초기 지급을 하지 않으며, 지갑이 없으면 `You don't have a wallet yet.`이라고 알려 줍니다.
@@ -224,7 +224,7 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 ## 오른쪽 사이드바 (MS-108)
 
-접속한 플레이어 화면 오른쪽에 `BONEMEAL` 제목, `Balance`(지갑 잔액), `Claims`(소유한 활성 Claim 수), `SURVIVAL SMP`를 보여 줍니다. 4초마다(`sidebar.refresh-seconds`, 1~60) 갱신합니다. 잔액은 `/balance`와 같은 조회로 읽기만 하고, 지갑이 없거나 읽지 못하면 `-`로 보입니다. 다른 플러그인이 이미 스코어보드를 정한 플레이어에게는 보여 주지 않습니다. 켜고 끄기, 제목, 표시 항목은 `config.yml`의 `sidebar`에서 바꿉니다. 자세한 내용은 [docs/sidebar.md](docs/sidebar.md)에 있습니다.
+접속한 플레이어 화면 오른쪽에 `SLABBYTE` 제목, `Balance`(지갑 잔액, 예: `$1,250`), `Claims`(소유한 활성 Claim 수), `SURVIVAL SMP`를 보여 줍니다. 4초마다(`sidebar.refresh-seconds`, 1~60) 갱신합니다. 잔액은 `/balance`와 같은 조회로 읽기만 하고, 지갑이 없거나 읽지 못하면 `-`로 보입니다. 다른 플러그인이 이미 스코어보드를 정한 플레이어에게는 보여 주지 않습니다. 켜고 끄기, 제목, 표시 항목은 `config.yml`의 `sidebar`에서 바꿉니다. 자세한 내용은 [docs/sidebar.md](docs/sidebar.md)에 있습니다.
 
 ## 안내 명령어 (`/guide`)
 
@@ -248,7 +248,7 @@ GameCore가 `plugins/GameCore/backups/`에 자동으로 사본을 만듭니다(�
 
 ## Claim (GC-101~106)
 
-땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. Claim Paper 한 장으로 최대 32×32 땅을 처음 7일 동안 Claim하고(종이 우클릭 → 원하는 곳에 서서 [Claim here]), `/claim paper`로 종이를 삽니다(기본 1,500 coin). 처음 접속하면 무료 Starter Claim Voucher를 한 장 받습니다. 연장은 `/claim renew`로 코인을 냅니다(블록당 하루 0.20 coin, 7일 10%·30일 25% 할인). 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고(`/claim border on`이면 주변 Claim 경계가 계속 보이고, 이 선택은 저장됩니다), `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
+땅을 빌려 보호하는 Claim의 첫 단계입니다. 활성 Claim 안에서는 역할이 없는 플레이어가 블록을 부수거나 놓거나 상자를 열 수 없고, 피스톤·폭발·호퍼·물·불로 뚫을 수도 없습니다(GC-103). 한 사람은 활성 Claim 3개, 합산 32,768블록²까지 가질 수 있습니다(GC-102). 소유자는 `/claim trust <플레이어> manager|member`로 역할을 줍니다. Claim Paper 한 장으로 최대 32×32 땅을 처음 7일 동안 Claim하고(종이 우클릭 → 원하는 곳에 서서 [Claim here]), `/claim paper`로 종이를 삽니다(기본 $1,500). 처음 접속하면 무료 Starter Claim Voucher를 한 장 받습니다. 연장은 `/claim renew`로 달러를 냅니다(블록당 하루 $0.20, 7일 10%·30일 25% 할인). 만료 24시간 전부터 경고하고, 만료되는 순간 보호가 풀리며, 그 뒤 30분 동안은 누구도 그 땅을 다시 Claim할 수 없습니다. `/claim pos1`·`/claim pos2`로 영역을 고르면(경계가 파티클로 보입니다), `/claim show`로 서 있는 Claim의 경계를 보고(`/claim border on`이면 주변 Claim 경계가 계속 보이고, 이 선택은 저장됩니다), `/claim info`로 서 있는 땅의 Claim을 봅니다(남의 Claim은 보호 여부만 보입니다). 관리자는 `/claim admin create <소유자> <일수>`로 테스트용 Claim을 만들 수 있습니다. 규칙과 남은 단계는 [docs/claims.md](docs/claims.md)에 있습니다.
 
 ## 관리자 도구 (`/gcadmin`)
 

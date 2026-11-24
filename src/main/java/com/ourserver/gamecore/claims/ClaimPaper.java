@@ -34,9 +34,9 @@ import java.util.logging.Level;
 
 /**
  * The Claim Paper item: one new claim of up to 32 × 32 for its first 7 days. A player buys it
- * with coins ({@code /claim paper}), right-clicks it to show the claim outline, and it is used up
+ * with dollars ({@code /claim paper}), right-clicks it to show the claim outline, and it is used up
  * when the claim is made. The player's own {@link StarterVoucher} works the same way for free, once.
- * Renewing a claim costs coins and needs no paper.
+ * Renewing a claim costs dollars and needs no paper.
  */
 public final class ClaimPaper implements Listener, ClaimTickets {
 
@@ -79,7 +79,7 @@ public final class ClaimPaper implements Listener, ClaimTickets {
         builder.register(DEFINITION);
     }
 
-    /** The price from {@code claim-paper.price-minor} (minor units; 100 = 1 coin), default 1,500 coins. */
+    /** The price from {@code claim-paper.price-minor} (minor units; 100 = $1), default $1,500. */
     public static Money price(Function<String, Object> config) {
         Object value = config.apply(PRICE_KEY);
         if (value == null) {
@@ -147,17 +147,17 @@ public final class ClaimPaper implements Listener, ClaimTickets {
         });
     }
 
-    /** "A Claim Paper costs P coins" with a buy button. */
+    /** "A Claim Paper costs $P" with a buy button. */
     static Component offer(Money price) {
         return Component.text("A Claim Paper claims new land up to 32 × 32 for 7 days; after that you renew it"
-                        + " with coins. It costs " + price.format() + " coins.", NamedTextColor.GOLD)
+                        + " with dollars. It costs " + price.display() + ".", NamedTextColor.GOLD)
                 .appendNewline()
-                .append(Component.text("[Buy 1 Claim Paper: " + price.format() + " coins]", NamedTextColor.GREEN)
+                .append(Component.text("[Buy 1 Claim Paper: " + price.display() + "]", NamedTextColor.GREEN)
                         .clickEvent(ClickEvent.runCommand("/claim paper buy"))
-                        .hoverEvent(HoverEvent.showText(Component.text("Pay " + price.format() + " coins from your wallet now"))));
+                        .hoverEvent(HoverEvent.showText(Component.text("Pay " + price.display() + " from your wallet now"))));
     }
 
-    // Main thread. The coins are gone once Applied, so the paper is given even if the inventory is full.
+    // Main thread. The money is gone once Applied, so the paper is given even if the inventory is full.
     private void delivered(UUID id, WalletResult result, Throwable failure) {
         Player player = plugin.getServer().getPlayer(id);
         if (failure != null) {
@@ -175,15 +175,15 @@ public final class ClaimPaper implements Listener, ClaimTickets {
                 }
                 Map<Integer, ItemStack> left = player.getInventory().addItem(items.factory().create(DEFINITION));
                 left.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-                player.sendMessage(Component.text("You bought a Claim Paper for " + price.format()
-                        + " coins. Right-click it to choose your land.", NamedTextColor.GREEN));
+                player.sendMessage(Component.text("You bought a Claim Paper for " + price.display()
+                        + ". Right-click it to choose your land.", NamedTextColor.GREEN));
             }
             case WalletResult.AlreadyApplied already -> {
                 // A fresh transaction ID each time; this cannot happen.
             }
             case WalletResult.Rejected rejected -> {
                 if (player != null) {
-                    player.sendMessage(Component.text("Not bought: you need " + price.format() + " coins.",
+                    player.sendMessage(Component.text("Not bought: you need " + price.display() + ".",
                             NamedTextColor.RED));
                 }
             }

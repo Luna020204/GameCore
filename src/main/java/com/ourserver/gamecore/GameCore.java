@@ -157,7 +157,7 @@ public final class GameCore extends JavaPlugin {
         // GDD 2.3: the Starter Claim Voucher item, given once and used by right-clicking.
         StarterVoucher vouchers = new StarterVoucher(this, customItems, services.claims(), claim);
         getServer().getPluginManager().registerEvents(vouchers, this);
-        // New claims need a voucher (the free starter) or a Claim Paper bought with coins.
+        // New claims need a voucher (the free starter) or a Claim Paper bought with dollars.
         getServer().getPluginManager().registerEvents(new ClaimPaper(this, customItems, services.wallets(), vouchers, claim,
                 ClaimPaper.price(getConfig()::get)), this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);

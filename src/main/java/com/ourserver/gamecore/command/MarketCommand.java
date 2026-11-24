@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketPrice;
+import com.ourserver.gamecore.economy.Money;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
@@ -104,8 +105,11 @@ public final class MarketCommand {
         return Command.SINGLE_SUCCESS;
     }
 
+    /** Why a sale does not pay exactly the shown price times the quantity. */
+    static final String PAYOUT_NOTE = "Each price is for the next item. A sale pays its total, rounded down to the cent.";
+
     static Component board(List<MarketPrice> prices) {
-        StringBuilder text = new StringBuilder("<gold>Server buy prices</gold> <dark_gray>(coins per item, 24h change)");
+        StringBuilder text = new StringBuilder("<gold>Server buy prices</gold> <dark_gray>(price per item, 24h change)");
         List<TagResolver> resolvers = new ArrayList<>();
         for (int i = 0; i < prices.size(); i++) {
             MarketPrice price = prices.get(i);
@@ -118,10 +122,13 @@ public final class MarketCommand {
                     })
                     .append("<c").append(i).append(">");
             resolvers.add(Placeholder.unparsed("n" + i, SellCommand.displayName(price.resource())));
-            resolvers.add(Placeholder.unparsed("p" + i, price.coinsNow().toPlainString()));
+            resolvers.add(Placeholder.unparsed("p" + i, Money.displayRate(price.priceNow())));
             resolvers.add(Placeholder.unparsed("c" + i, changeText(price)));
         }
         text.append("\n<dark_gray>Prices fall as more is sold and recover as sales age past 24 hours.");
+        // The price is the next item's, to four decimals; a sale pays the area under the curve,
+        // rounded down to the cent (PricingEngine.settle), so price × quantity is not the payout.
+        text.append("\n<dark_gray>" + PAYOUT_NOTE);
         return MINI_MESSAGE.deserialize(text.toString(), TagResolver.resolver(resolvers));
     }
 

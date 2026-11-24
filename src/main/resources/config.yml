@@ -1,7 +1,8 @@
 # GameCore configuration. Restart the server after changing this file.
 
 # The server's name, shown in the welcome message new players see. Leave blank for none.
-server-name: Bonemeal SMP
+# GameCore does not set the server-list MOTD; change motd in server.properties (docs/branding.md).
+server-name: SlabByte
 
 debug:
   # Development only. Enables the /gamecore item give|inspect admin test commands
@@ -37,7 +38,7 @@ identity:
   login-timeout-seconds: 5
 
 economy:
-  # What a new wallet is granted, in minor units (100 minor = 1 coin), from 0 to 1000000000000000.
+  # What a new wallet is granted, in minor units (100 minor = $1), from 0 to 1000000000000000.
   # The default is 0: wallets start empty. It is paid only when a wallet is first created, so
   # changing it later never pays wallets that already exist.
   starting-balance-minor: 0
@@ -48,7 +49,7 @@ market:
   # before the beta (docs/market.md).
   #
   # Each resource (iron, gold, bone_meal) needs all four values, or none:
-  #   base-price     B, minor units per raw item (100 minor = 1 coin); decimals allowed
+  #   base-price     B, minor units per raw item (100 minor = $1); decimals allowed
   #   threshold      T, raw items; a whole number
   #   floor-price    L, the lowest price; above 0
   #   ceiling-price  H, the highest price; at least L
@@ -70,9 +71,9 @@ performance:
   stall-ms: 1000
 
 claim-paper:
-  # The price of one Claim Paper in minor units (100 = 1 coin). One paper claims new land up to
-  # 32 x 32 for its first 7 days; after that the owner renews it with coins. Keep it above the
-  # 7-day renewal of 32 x 32 (1,291 coins), or a new claim is cheaper than renewing.
+  # The price of one Claim Paper in minor units (100 = $1). One paper claims new land up to
+  # 32 x 32 for its first 7 days; after that the owner renews it with dollars. Keep it above the
+  # 7-day renewal of 32 x 32 ($1,291), or a new claim is cheaper than renewing.
   # New players get one free Starter Claim Voucher.
   price-minor: 150000
 
@@ -120,10 +121,10 @@ sidebar:
   # every player who shows one from the database, at most one read per player at a time.
   refresh-seconds: 4
   # The title and the last line, in MiniMessage. An empty footer ("") leaves it out.
-  title: "<gold><bold>BONEMEAL"
+  title: "<gold><bold>SLABBYTE"
   footer: "<gray>SURVIVAL SMP"
   show:
-    # Balance: the player's wallet balance in coins.
+    # Balance: the player's wallet balance in dollars, such as $1,250.
     balance: true
     # Claims: how many active claims the player owns.
     claims: true

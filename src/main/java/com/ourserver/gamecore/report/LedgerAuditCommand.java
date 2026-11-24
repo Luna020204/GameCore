@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ourserver.gamecore.economy.AuditReport;
 import com.ourserver.gamecore.economy.LedgerAudit;
+import com.ourserver.gamecore.economy.Money;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
@@ -115,7 +116,7 @@ public final class LedgerAuditCommand {
                 }, verdictColor));
         text = line(text, "Read " + report.walletCount() + " wallet(s) and " + report.entryCount() + " ledger entr"
                 + (report.entryCount() == 1 ? "y" : "ies") + ". Nothing was changed.");
-        text = line(text, "All balances " + coins(report.supply().walletTotalMinor()) + " coins; ledger says "
+        text = line(text, "All balances " + coins(report.supply().walletTotalMinor()) + "; ledger says "
                 + coins(report.supply().ledgerSupplyMinor()) + " (created minus removed): " + report.supply().result());
         text = line(text, "Balance vs own entries: " + report.walletMismatchCount() + " mismatch(es)");
         int shown = 0;
@@ -149,10 +150,8 @@ public final class LedgerAuditCommand {
         return minor.isPresent() ? coins(minor.getAsLong()) : "(too large)";
     }
 
-    // Not Money.format(): a mismatch can be negative or above Money's limit, and must still be shown.
+    // Money.display(long), not a Money: a mismatch can be negative or above Money's limit, and must still be shown.
     static String coins(long minor) {
-        long cents = Math.abs(minor % 100);
-        long whole = Math.abs(minor / 100);
-        return (minor < 0 ? "-" : "") + whole + "." + (cents < 10 ? "0" : "") + cents;
+        return Money.display(minor);
     }
 }

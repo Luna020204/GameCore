@@ -47,14 +47,25 @@ class GuidePagesTest {
             }
         }
         assertTrue(text.contains("ender chest is safe"));
+        assertTrue(text.startsWith("How this server works SURVIVAL · ECONOMY · AUTOMATION\n"), text);
+    }
+
+    @ParameterizedTest
+    @EnumSource(GuidePages.Topic.class)
+    void noPageNamesAnOldCurrency(GuidePages.Topic topic) {
+        String text = plain(topic);
+
+        for (String old : List.of("Lux", "coin", "Coin")) {
+            assertFalse(text.contains(old), topic + " still says " + old);
+        }
     }
 
     @Test
     void theClaimPageUsesTheGamesOwnNumbers() {
         String text = plain(GuidePages.Topic.CLAIM);
 
-        assertTrue(text.contains("claims land up to 32 × 32 (1,024 blocks) for 7 days. After that, renew it with coins"), text);
-        assertTrue(text.contains("1,024 blocks cost 615 coins for 3 days, 1,291 coins for 7 and 4,608 coins for 30"), text);
+        assertTrue(text.contains("claims land up to 32 × 32 (1,024 blocks) for 7 days. After that, renew it with dollars"), text);
+        assertTrue(text.contains("1,024 blocks cost $615 for 3 days, $1,291 for 7 and $4,608 for 30"), text);
         assertTrue(text.contains("You can have " + ClaimService.MAX_ACTIVE_CLAIMS + " claims."));
         assertTrue(text.contains("warned 24 hours before"));
         assertTrue(text.contains("again for 30 minutes"));
@@ -105,11 +116,24 @@ class GuidePagesTest {
     }
 
     @Test
+    void theShippedConfigWelcomesPlayersToSlabByte() throws Exception {
+        org.bukkit.configuration.file.YamlConfiguration config;
+        try (java.io.InputStream in = GuidePagesTest.class.getResourceAsStream("/config.yml")) {
+            config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        assertEquals("SlabByte", config.getString(GuideCommand.SERVER_NAME_KEY));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(
+                GuideCommand.firstJoin(config.getString(GuideCommand.SERVER_NAME_KEY))).startsWith("Welcome to SlabByte!"));
+    }
+
+    @Test
     void theFirstJoinHintNamesTheCommand() {
         assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).contains("/guide"));
         assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.FIRST_JOIN).startsWith("Welcome! "));
-        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin(" Bonemeal SMP "))
-                .startsWith("Welcome to Bonemeal SMP! Type /guide"));
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin(" SlabByte "))
+                .startsWith("Welcome to SlabByte! Type /guide"));
         assertTrue(PlainTextComponentSerializer.plainText().serialize(GuideCommand.firstJoin("<red>X"))
                 .startsWith("Welcome to <red>X!"), "the name is text, not MiniMessage");
     }

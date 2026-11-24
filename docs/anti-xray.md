@@ -38,7 +38,7 @@ MS-109는 engine-mode 2로 정했습니다. 대역폭이 문제가 되면 같은
 
 - `config/paper-world-defaults.yml`: 모든 월드의 기본값.
 - `world/dimensions/<namespace>/<key>/paper-world.yml`: 그 월드만의 덮어쓰기. Paper가 월드마다 만들고, 처음에는 `_version`만 있습니다. **여기 적은 키가 기본값보다 우선**하고, 없는 키는 기본값을 씁니다. 값 `default`도 기본값을 뜻합니다.
-- Paper 26은 모든 차원을 메인 월드 폴더 아래에 둡니다: 오버월드 `world/dimensions/minecraft/overworld/`, 네더 `.../the_nether/`, 엔드 `.../the_end/`. 다른 플러그인이 만든 월드(스폰 하늘섬 등)도 `world/dimensions/<namespace>/<key>/`에 생깁니다.
+- Paper 26은 모든 차원을 메인 월드 폴더 아래에 둡니다: 오버월드 `world/dimensions/minecraft/overworld/`, 네더 `.../the_nether/`, 엔드 `.../the_end/`. 다른 플러그인이 만든 월드(스폰 하늘섬 등)도 `world/dimensions/<namespace>/<key>/`에 생깁니다. 스폰 하늘섬 월드 키 후보는 `slabbyte:spawn`(→ `world/dimensions/slabbyte/spawn/`)입니다([branding.md](branding.md)).
 - 변경은 **재시작해야** 적용됩니다. `/reload`는 쓰지 마세요.
 - 들여쓰기는 공백만(탭 금지).
 

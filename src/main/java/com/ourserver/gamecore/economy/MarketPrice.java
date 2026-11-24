@@ -52,7 +52,7 @@ public record MarketPrice(MarketResource resource, BigDecimal priceNow, BigDecim
         return change.signum() > 0 ? Trend.UP : Trend.DOWN;
     }
 
-    /** The price now in coins per raw item, with at most four decimals, for display. */
+    /** The price now in dollars per raw item, with at most four decimals, for display. */
     public BigDecimal coinsNow() {
         BigDecimal coins = priceNow.divide(BigDecimal.valueOf(Money.MINOR_PER_COIN), 4, RoundingMode.HALF_EVEN)
                 .stripTrailingZeros();

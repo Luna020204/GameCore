@@ -23,7 +23,9 @@ class MarketMenuTest {
     void anItemShowsPriceTrendAndChangeButNoVolume() {
         List<String> lore = lore(new MarketPrice(MarketResource.IRON, new BigDecimal("150"), new BigDecimal("300")));
 
-        assertEquals(List.of("Price: 1.50 coins per item", "24h: ▼ -50.00%", "Refreshes every 5 minutes while open."), lore);
+        assertEquals(List.of("Price: $1.50 per item", "24h: ▼ -50.00%",
+                "Each price is for the next item. A sale pays its total, rounded down to the cent.",
+                "Refreshes every 5 minutes while open."), lore);
         assertFalse(String.join(" ", lore).contains("100000"));
     }
 

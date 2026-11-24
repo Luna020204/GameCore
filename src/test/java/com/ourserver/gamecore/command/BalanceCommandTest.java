@@ -133,19 +133,20 @@ class BalanceCommandTest {
 
     @ParameterizedTest
     @CsvSource({
-            "0, 0.00",
-            "5, 0.05",
-            "1234, 12.34",
-            "10000, 100.00",
-            "1000000000000000, 10000000000000.00"
+            "0, $0",
+            "5, $0.05",
+            "1234, $12.34",
+            "10000, $100",
+            "123456789, '$1,234,567.89'",
+            "1000000000000000, '$10,000,000,000,000'"
     })
-    void theBalanceIsShownInCoins(long minor, String coins) throws Exception {
+    void theBalanceIsShownInDollars(long minor, String dollars) throws Exception {
         addWallet(ALICE, minor);
 
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: " + coins + " coins"), alice.messages);
+        assertEquals(List.of("Your balance: " + dollars), alice.messages);
     }
 
     // --- no wallet ---
@@ -193,7 +194,7 @@ class BalanceCommandTest {
         }
 
         assertEquals(before, allRows());
-        assertEquals(List.of("Your balance: 100.05 coins", "Your balance: 100.05 coins", "Your balance: 100.05 coins"),
+        assertEquals(List.of("Your balance: $100.05", "Your balance: $100.05", "Your balance: $100.05"),
                 alice.messages);
     }
 
@@ -221,7 +222,7 @@ class BalanceCommandTest {
         run(source(alice.player()));
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
         assertEquals(List.of(), bob.messages);
     }
 
@@ -234,7 +235,7 @@ class BalanceCommandTest {
         run(source.stack());
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
         assertEquals(List.of(), bob.messages);
         assertEquals(0, source.executorReads.get(), "the executor must play no part");
     }
@@ -296,8 +297,8 @@ class BalanceCommandTest {
         assertEquals(1, alice.messages.size());
         List<String> lines = List.of(alice.messages.get(0).split("\n"));
         assertEquals("Wallet history, page 1 (newest first)", lines.get(0));
-        assertEquals("-2.00 test.pay · just now · balance 13.00", lines.get(1));
-        assertEquals("+15.00 Sold to the server · just now · balance 15.00", lines.get(2));
+        assertEquals("-$2 test.pay · just now · balance $13", lines.get(1));
+        assertEquals("+$15 Sold to the server · just now · balance $15", lines.get(2));
         assertEquals(3, lines.size(), "Bob's own sale must not appear");
         assertEquals(List.of(), bob.messages);
         assertEquals(before, allRows(), "reading the history changes nothing");
@@ -408,7 +409,7 @@ class BalanceCommandTest {
         assertTrue(server.tasks.isEmpty());
         databaseHold.countDown();
         runMainThreadTask();
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -424,7 +425,7 @@ class BalanceCommandTest {
         assertEquals(List.of("GameCore-DB"), server.schedulingThreads);
         assertEquals(List.of(), alice.messages);
         reply.run();
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
         assertEquals(List.of(Thread.currentThread()), alice.messageThreads);
     }
 
@@ -541,7 +542,7 @@ class BalanceCommandTest {
         runMainThreadTask();
 
         assertEquals(List.of(), alice.messages);
-        assertEquals(List.of("Your balance: 12.34 coins"), rejoined.messages);
+        assertEquals(List.of("Your balance: $12.34"), rejoined.messages);
     }
 
     @Test
@@ -560,7 +561,7 @@ class BalanceCommandTest {
 
         assertEquals(0, run(source(rejoined.player())), "the new lookup is still the one in flight");
         newReply.run();
-        assertEquals(List.of(STILL_CHECKING, "Your balance: 12.34 coins"), rejoined.messages);
+        assertEquals(List.of(STILL_CHECKING, "Your balance: $12.34"), rejoined.messages);
         assertEquals(1, run(source(rejoined.player())));
     }
 
@@ -580,7 +581,7 @@ class BalanceCommandTest {
         oldReply.run();
 
         assertEquals(List.of(), alice.messages);
-        assertEquals(List.of("Your balance: 12.34 coins"), rejoined.messages);
+        assertEquals(List.of("Your balance: $12.34"), rejoined.messages);
     }
 
     @Test
@@ -598,7 +599,7 @@ class BalanceCommandTest {
         runMainThreadTask();
         runMainThreadTask();
         assertEquals(List.of(), alice.messages);
-        assertEquals(List.of(STILL_CHECKING, "Your balance: 12.34 coins"), rejoined.messages);
+        assertEquals(List.of(STILL_CHECKING, "Your balance: $12.34"), rejoined.messages);
     }
 
     @Test
@@ -614,7 +615,7 @@ class BalanceCommandTest {
         databaseHold.countDown();
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: 12.34 coins"), rejoined.messages);
+        assertEquals(List.of("Your balance: $12.34"), rejoined.messages);
     }
 
     @Test
@@ -642,7 +643,7 @@ class BalanceCommandTest {
         assertEquals(0, run(source(alice.player())));
         databaseHold.countDown();
         runMainThreadTask();
-        assertEquals(List.of(STILL_CHECKING, "Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of(STILL_CHECKING, "Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -682,7 +683,7 @@ class BalanceCommandTest {
 
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
-        assertEquals(List.of(STILL_CHECKING, "Your balance: 12.34 coins", "Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of(STILL_CHECKING, "Your balance: $12.34", "Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -708,8 +709,8 @@ class BalanceCommandTest {
         databaseHold.countDown();
         runMainThreadTask();
         runMainThreadTask();
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
-        assertEquals(List.of("Your balance: 0.05 coins"), bob.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
+        assertEquals(List.of("Your balance: $0.05"), bob.messages);
     }
 
     @Test
@@ -732,7 +733,7 @@ class BalanceCommandTest {
         runMainThreadTask();
 
         assertEquals(List.of(LOOKUP_FAILED), alice.messages);
-        assertEquals(List.of("Your balance: 0.05 coins"), bob.messages);
+        assertEquals(List.of("Your balance: $0.05"), bob.messages);
     }
 
     // --- nothing leaves a player stuck ---
@@ -748,7 +749,7 @@ class BalanceCommandTest {
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
 
-        assertEquals(List.of(LOOKUP_FAILED, "Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of(LOOKUP_FAILED, "Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -776,7 +777,7 @@ class BalanceCommandTest {
         assertTrue(server.logged.getFirst().getThrown() instanceof IllegalStateException);
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
-        assertEquals(List.of(LOOKUP_FAILED, "Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of(LOOKUP_FAILED, "Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -790,7 +791,7 @@ class BalanceCommandTest {
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -805,7 +806,7 @@ class BalanceCommandTest {
         server.online.put(ALICE, player);
         assertEquals(1, run(source(alice.player())));
         runMainThreadTask();
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
     }
 
     @Test
@@ -841,7 +842,7 @@ class BalanceCommandTest {
 
         assertEquals(0, restarted.execute(BalanceCommand.NAME, source(alice.player())));
         newReply.run();
-        assertEquals(List.of(STILL_CHECKING, "Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of(STILL_CHECKING, "Your balance: $12.34"), alice.messages);
     }
 
     // --- failures ---
@@ -978,7 +979,7 @@ class BalanceCommandTest {
         assertEquals(1, registered.execute("balance", source(alice.player())));
         runMainThreadTask();
 
-        assertEquals(List.of("Your balance: 12.34 coins"), alice.messages);
+        assertEquals(List.of("Your balance: $12.34"), alice.messages);
     }
 
     // --- helpers ---

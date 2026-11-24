@@ -31,7 +31,7 @@ class SidebarSettingsTest {
         assertTrue(settings.enabled());
         assertEquals(Duration.ofSeconds(4), settings.refresh());
         assertEquals(80, settings.refreshTicks());
-        assertEquals("BONEMEAL", plain(settings.title()));
+        assertEquals("SLABBYTE", plain(settings.title()));
         assertEquals("SURVIVAL SMP", plain(settings.footer()));
         assertTrue(settings.showBalance());
         assertTrue(settings.showClaims());

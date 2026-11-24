@@ -77,7 +77,7 @@ public final class TerminalInspector {
                 Placeholder.unparsed("reserved", reserved ? "yes" : "no"),
                 Placeholder.unparsed("claim", claim),
                 Placeholder.unparsed("last", status.lastSaleMinor().isPresent() && status.lastSaleAt().isPresent()
-                        ? Money.ofMinor(status.lastSaleMinor().getAsLong()).format() + " coins at " + Instant.ofEpochMilli(status.lastSaleAt().getAsLong())
+                        ? Money.ofMinor(status.lastSaleMinor().getAsLong()).display() + " at " + Instant.ofEpochMilli(status.lastSaleAt().getAsLong())
                         : "none"),
                 Placeholder.unparsed("stock", stock(barrel.getInventory().getContents())));
     }

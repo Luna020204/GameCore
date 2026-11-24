@@ -75,10 +75,10 @@ class LedgerAuditCommandTest {
         assertEquals(List.of(
                 "Ledger audit: every wallet matches the ledger",
                 "Read 2 wallet(s) and 3 ledger entries. Nothing was changed.",
-                "All balances 885.00 coins; ledger says 885.00 (created minus removed): PASS",
+                "All balances $885; ledger says $885 (created minus removed): PASS",
                 "Balance vs own entries: 0 mismatch(es)",
                 "Latest entry vs balance: 0 mismatch(es)"), lines(report));
-        assertEquals("PASS: 2 wallet(s), 3 entries; balances 885.00 vs ledger 885.00; 0 balance mismatch(es),"
+        assertEquals("PASS: 2 wallet(s), 3 entries; balances $885 vs ledger $885; 0 balance mismatch(es),"
                 + " 0 recorded-balance mismatch(es), 0 unverifiable", LedgerAuditCommand.summary(report));
     }
 
@@ -93,18 +93,18 @@ class LedgerAuditCommandTest {
         assertEquals(List.of(
                 "Ledger audit: something does not add up",
                 "Read 2 wallet(s) and 3 ledger entries. Nothing was changed.",
-                "All balances 1885.00 coins; ledger says 885.00 (created minus removed): MISMATCH",
+                "All balances $1,885; ledger says $885 (created minus removed): MISMATCH",
                 "Balance vs own entries: 1 mismatch(es)",
-                "  " + BOB + ": balance 1005.00, entries add up to 5.00",
+                "  " + BOB + ": balance $1,005, entries add up to $5",
                 "Latest entry vs balance: 1 mismatch(es)",
-                "  " + BOB + ": entry 3 recorded 5.00, balance is 1005.00"), lines(report));
+                "  " + BOB + ": entry 3 recorded $5, balance is $1,005"), lines(report));
     }
 
     @Test
     void coinsHandleNegativeAndHugeAmounts() {
-        assertEquals("-12.05", LedgerAuditCommand.coins(-1205));
-        assertEquals("0.00", LedgerAuditCommand.coins(0));
-        assertEquals("92233720368547758.07", LedgerAuditCommand.coins(Long.MAX_VALUE));
+        assertEquals("-$12.05", LedgerAuditCommand.coins(-1205));
+        assertEquals("$0", LedgerAuditCommand.coins(0));
+        assertEquals("$92,233,720,368,547,758.07", LedgerAuditCommand.coins(Long.MAX_VALUE));
     }
 
     private static List<String> lines(AuditReport report) {

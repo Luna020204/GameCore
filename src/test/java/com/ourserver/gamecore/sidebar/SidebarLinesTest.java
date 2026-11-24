@@ -41,7 +41,7 @@ class SidebarLinesTest {
         List<String> lines = plain(SidebarLines.lines(DEFAULTS, Optional.of(Money.ofMinor(123_456)),
                 new ClaimSummary(2, OptionalLong.of(NOW + 1)), NOW));
 
-        assertEquals(List.of("", "Balance: " + Money.ofMinor(123_456).format(), "Claims: 2", "", "SURVIVAL SMP"), lines);
+        assertEquals(List.of("", "Balance: $1,234.56", "Claims: 2", "", "SURVIVAL SMP"), lines);
     }
 
     @Test
@@ -56,7 +56,7 @@ class SidebarLinesTest {
     void theBalanceIsFormattedLikeBalanceCommand() {
         List<String> lines = plain(SidebarLines.lines(DEFAULTS, Optional.of(Money.ZERO), ClaimSummary.NONE, NOW));
 
-        assertEquals("Balance: " + Money.ZERO.format(), lines.get(1));
+        assertEquals("Balance: $0", lines.get(1));
     }
 
     @Test

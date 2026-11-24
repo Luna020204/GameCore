@@ -29,7 +29,7 @@ final class SidebarLines {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.empty());
         if (settings.showBalance()) {
-            lines.add(line("Balance", balance.map(Money::format).orElse(NONE)));
+            lines.add(line("Balance", balance.map(Money::display).orElse(NONE)));
         }
         if (settings.showClaims()) {
             lines.add(line("Claims", Integer.toString(claims.active())));

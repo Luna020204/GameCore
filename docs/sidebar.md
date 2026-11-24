@@ -3,9 +3,9 @@
 접속한 플레이어 화면 오른쪽에 GameCore 전용 스코어보드 사이드바를 보여 줍니다.
 
 ```
-BONEMEAL
+SLABBYTE
 
-Balance: 1234.56
+Balance: $1,250
 Claims: 2
 
 SURVIVAL SMP
@@ -13,7 +13,7 @@ SURVIVAL SMP
 
 ## 동작
 
-- **잔액:** `WalletService.wallet(UUID)`로 읽습니다. `/balance`가 쓰는 것과 같은 조회이고, 지갑을 만들거나 초기 지급을 하지 않습니다. 금액 표기도 `/balance`와 같은 `Money.format()`입니다.
+- **잔액:** `WalletService.wallet(UUID)`로 읽습니다. `/balance`가 쓰는 것과 같은 조회이고, 지갑을 만들거나 초기 지급을 하지 않습니다. 금액 표기도 `/balance`와 같은 `Money.display()`(`$1,250`)입니다.
 - **Claim 수:** 메모리의 `ClaimIndex.ofOwner(UUID)`에서 지금 활성인(생성됨, 아직 만료 전) Claim만 셉니다. DB를 읽지 않습니다. 플레이어가 소유한 Claim만 세고, Manager·Member로 참여한 Claim은 세지 않습니다.
 - **`-` 표시:** 지갑이 없을 때, DB 조회가 실패했을 때, 접속 직후 첫 조회가 끝나기 전. 조회가 실패하면 예전 값을 남기지 않고 `-`로 바꿉니다. 실패는 로그인 한 번에 한 번(성공 뒤 다시 실패하면 다시 한 번) WARNING으로 남습니다.
 - **갱신:** 접속할 때 한 번, 그 뒤 `sidebar.refresh-seconds`(기본 4초)마다. 플레이어마다 DB 조회는 한 번에 하나만 돌고, 이전 조회가 끝나지 않았으면 그 주기는 건너뜁니다. 그래서 DB가 느려도 대기열에 쌓이는 사이드바 작업은 접속자 수를 넘지 않습니다.
@@ -28,7 +28,7 @@ SURVIVAL SMP
 |---|---|---|---|
 | `sidebar.enabled` | `true` | true/false | 사이드바 사용 여부 |
 | `sidebar.refresh-seconds` | `4` | 정수 1~60 | 갱신 간격 |
-| `sidebar.title` | `<gold><bold>BONEMEAL` | MiniMessage | 제목 |
+| `sidebar.title` | `<gold><bold>SLABBYTE` | MiniMessage | 제목 |
 | `sidebar.footer` | `<gray>SURVIVAL SMP` | MiniMessage, `""`이면 숨김 | 맨 아래 줄 |
 | `sidebar.show.balance` | `true` | true/false | `Balance` 줄 |
 | `sidebar.show.claims` | `true` | true/false | `Claims` 줄 |
@@ -62,8 +62,8 @@ Minecraft는 플레이어마다 스코어보드를 하나만 보여 줍니다. �
 
 | # | 시나리오 | 절차 | 기대 결과 |
 |---|---|---|---|
-| 1 | 첫 접속 | A가 처음 접속 | 오른쪽에 BONEMEAL / Balance / Claims / SURVIVAL SMP, 점수 숫자 없음. 4초 안에 Balance가 `0.00`(기본 초기 지급 0) |
-| 2 | 잔액 변경 반영 | `/gcadmin wallet grant A 100` | 4초 안에 Balance가 `100.00`, `/balance`와 같은 값 |
+| 1 | 첫 접속 | A가 처음 접속 | 오른쪽에 SLABBYTE / Balance / Claims / SURVIVAL SMP, 점수 숫자 없음. 4초 안에 Balance가 `$0`(기본 초기 지급 0) |
+| 2 | 잔액 변경 반영 | `/gcadmin wallet grant A 100` | 4초 안에 Balance가 `$100`, `/balance`와 같은 값 |
 | 3 | 판매 반영 | 가격 설정 뒤 `/sell hand` | 4초 안에 늘어난 잔액 |
 | 4 | Claim 수 | Starter Voucher로 Claim 생성, `/claim admin create A 1` | Claims가 1, 2로 늘어남. B의 Claim에 A가 member여도 A의 수는 그대로 |
 | 5 | Claim 만료 | `/gcadmin claim expire-in 10` 뒤 대기 | 만료 후 다음 갱신에 Claims가 줄어듦 |

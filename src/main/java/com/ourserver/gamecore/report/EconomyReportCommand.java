@@ -15,7 +15,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -90,7 +89,7 @@ public final class EconomyReportCommand {
         if (ranges.isEmpty()) {
             return Component.text("No price samples in this period.", NamedTextColor.GRAY);
         }
-        Component text = Component.text("Sampled prices (coins per raw item):", NamedTextColor.GRAY);
+        Component text = Component.text("Sampled prices (dollars per raw item):", NamedTextColor.GRAY);
         for (MarketPriceHistory.PriceRange range : ranges) {
             text = text.appendNewline().append(Component.text("  " + range.resource().code() + " low "
                     + perItem(range.lowMinor()) + ", high " + perItem(range.highMinor()) + " (" + range.samples()
@@ -100,7 +99,7 @@ public final class EconomyReportCommand {
     }
 
     private static String perItem(BigDecimal minor) {
-        return minor.movePointLeft(2).setScale(4, RoundingMode.HALF_UP).toPlainString();
+        return Money.displayRate(minor);
     }
 
     static Component report(EconomyFlow flow, int hours) {
@@ -116,11 +115,10 @@ public final class EconomyReportCommand {
         }
         long net = playMinted - playSunk;
         text = text.appendNewline().append(Component.text("Net from play: ", NamedTextColor.GRAY))
-                .append(Component.text(signed(net), net >= 0 ? NamedTextColor.GREEN : NamedTextColor.RED))
-                .append(Component.text(" coins", NamedTextColor.GRAY));
+                .append(Component.text(signed(net), net >= 0 ? NamedTextColor.GREEN : NamedTextColor.RED));
         long adminNet = (flow.mintedMinor(true) - playMinted) - (flow.sunkMinor(true) - playSunk);
         if (adminNet != 0 || hasAdmin(flow.minted()) || hasAdmin(flow.sunk())) {
-            text = text.append(Component.text("; admin adjustments " + signed(adminNet) + " coins", NamedTextColor.DARK_GRAY));
+            text = text.append(Component.text("; admin adjustments " + signed(adminNet), NamedTextColor.DARK_GRAY));
         }
         text = text.appendNewline().append(players(flow.players()));
         return text;
@@ -169,7 +167,7 @@ public final class EconomyReportCommand {
     }
 
     private static String coins(long minor) {
-        return Money.ofMinor(minor).format();
+        return Money.display(minor);
     }
 
     private static String signed(long minor) {

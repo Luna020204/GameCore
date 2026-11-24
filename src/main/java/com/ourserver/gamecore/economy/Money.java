@@ -1,11 +1,14 @@
 package com.ourserver.gamecore.economy;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An amount of game money in minor units (1 coin = {@value #MINOR_PER_COIN} minor). Never negative
+ * An amount of game money, dollars, in minor units ($1 = {@value #MINOR_PER_COIN} minor). Players see
+ * it through {@link #display()}. The "coin" in some names is the old word for the same unit. Never negative
  * and never above {@value #MAX_MINOR}. Zero is allowed so a balance can be empty; whether zero is a
  * valid amount for a transaction is decided by the wallet service, not here.
  *
@@ -62,10 +65,71 @@ public record Money(long minor) implements Comparable<Money> {
         return ofMinor(minor);
     }
 
-    /** Coins with exactly two decimal places, for example {@code "12.34"} or {@code "0.05"}. */
+    /**
+     * Whole units with exactly two decimal places and no symbol or grouping, for example {@code "1250.00"}
+     * or {@code "0.05"}: the form {@link #parse} reads back, for logs and typed amounts. Players see
+     * {@link #display()}.
+     */
     public String format() {
         long cents = minor % MINOR_PER_COIN;
         return (minor / MINOR_PER_COIN) + "." + (cents < 10 ? "0" : "") + cents;
+    }
+
+    /**
+     * The amount as players see it: dollars, without {@code .00} when there are no cents. For example
+     * {@code "$1,250"}, {@code "$12.50"} or {@code "$0.01"}. Cents are never rounded away.
+     */
+    public String display() {
+        return display(minor);
+    }
+
+    /**
+     * Any number of minor units as dollars, for example {@code "$1,250"}, {@code "$12.50"} or
+     * {@code "-$75.50"}. Unlike {@link Money} it takes negative amounts and amounts above
+     * {@value #MAX_MINOR} (report totals and mismatches can be either), so every screen shows money the
+     * same way. Exact: one minor unit is two decimals, so nothing is rounded.
+     */
+    public static String display(long minor) {
+        return dollars(BigDecimal.valueOf(minor).movePointLeft(2));
+    }
+
+    /** Like {@link #display(long)}, with {@code +} in front of an amount above zero: {@code "+$100"}, {@code "+$121.50"}. */
+    public static String displaySigned(long minor) {
+        return (minor > 0 ? "+" : "") + display(minor);
+    }
+
+    /** The smallest per-item price shown as a number; anything above zero but below it reads {@code "<$0.0001"}. */
+    private static final BigDecimal SMALLEST_RATE = new BigDecimal("0.0001");
+
+    /**
+     * A price per item in minor units, which can have fractions, as dollars with up to four decimals,
+     * rounded half up at the fourth: {@code "$0.0398"}, {@code "$1.25"}, {@code "$250"}. A price above
+     * zero never shows as {@code "$0"}: below {@code $0.0001} it reads {@code "<$0.0001"}.
+     */
+    public static String displayRate(BigDecimal minor) {
+        BigDecimal units = minor.movePointLeft(2).setScale(4, RoundingMode.HALF_UP);
+        if (units.signum() == 0 && minor.signum() != 0) {
+            return (minor.signum() < 0 ? "-" : "") + "<" + dollars(SMALLEST_RATE);
+        }
+        return dollars(units);
+    }
+
+    // "$" after the sign and a comma-grouped whole part. No decimals when the fraction is zero,
+    // otherwise all of its digits but at least two ($12.50, $0.0398). Locale-independent.
+    private static String dollars(BigDecimal units) {
+        BigDecimal stripped = units.stripTrailingZeros();
+        BigDecimal scaled = stripped.scale() <= 0 ? stripped.setScale(0) : stripped.setScale(Math.max(2, stripped.scale()));
+        String plain = scaled.abs().toPlainString();
+        int dot = plain.indexOf('.');
+        String whole = dot < 0 ? plain : plain.substring(0, dot);
+        StringBuilder grouped = new StringBuilder();
+        for (int i = 0; i < whole.length(); i++) {
+            if (i > 0 && (whole.length() - i) % 3 == 0) {
+                grouped.append(',');
+            }
+            grouped.append(whole.charAt(i));
+        }
+        return (scaled.signum() < 0 ? "-" : "") + "$" + grouped + (dot < 0 ? "" : plain.substring(dot));
     }
 
     public boolean isZero() {

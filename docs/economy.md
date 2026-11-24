@@ -20,8 +20,13 @@ GameCore의 게임 머니는 플레이어 지갑(`wallets`)과 바꿀 수 없는
 
 ## 화폐 단위와 상한
 
-- 금액은 `Money`이고 **최소 단위(minor)의 정수**로 저장합니다. **1 coin = 100 minor**(소수 둘째 자리)입니다. `float`·`double`은 쓰지 않습니다.
-- 금액과 지갑 잔액은 **0 ~ 10^15 minor**(10조 coin)입니다. 이 범위를 벗어나는 `Money`는 만들 수 없습니다.
+- 금액은 `Money`이고 **최소 단위(minor)의 정수**로 저장합니다. **$1 = 100 minor**(소수 둘째 자리)입니다. `float`·`double`은 쓰지 않습니다.
+- 일반 게임머니는 **Dollar(`$`)** 입니다(SlabByte, [branding.md](branding.md)). 바뀐 것은 플레이어에게 보이는 표기뿐이고, 저장값(minor), 가격, 원장, 거래 ID, DB 열, 코드 이름(`Money.MINOR_PER_COIN` 등)은 그대로입니다. 별도 화폐 아이템, 환율, 새 DB 마이그레이션은 없습니다. 프리미엄 화폐 Bits는 아직 없습니다(branding.md의 향후 설계).
+- **표시 형식(`Money.display()`):** `$` + 천 단위 쉼표입니다. 센트가 0이면 소수점을 생략하고(`$1,250`, `$100`), 센트가 있으면 반올림하거나 버리지 않고 정확히 둘째 자리까지 보입니다(`$12.50`, `$0.25`, `$0.01`). 부호는 `-$75.50`, `+$100`(`Money.displaySigned`)입니다. 음수나 상한을 넘는 보고서 합계도 `Money.display(long)`로 같은 형식입니다.
+- **원본 1개당 시세(`Money.displayRate`):** 소수 넷째 자리까지 보이고(넷째 자리에서 반올림), 같은 규칙으로 뒤의 0을 생략합니다: `$0.0398`, `$1.25`, `$250`. 0보다 크지만 `$0.0001`보다 작은 시세는 `$0`이 아니라 `<$0.0001`로 보입니다.
+- 거래 금액은 정수 달러로 강제하지 않습니다. 센트 단위 거래와 잔액은 그대로입니다.
+- `Money.format()`(`1250.00`, 기호·쉼표 없음)은 로그, 관리자 감사 기록, `Money.parse`가 다시 읽는 형식으로 그대로 둡니다. 관리자가 금액을 칠 때도 `$`나 쉼표 없이 `100`, `12.50`처럼 칩니다.
+- 금액과 지갑 잔액은 **0 ~ 10^15 minor**($10,000,000,000,000)입니다. 이 범위를 벗어나는 `Money`는 만들 수 없습니다.
 - `Money.parse("12.34")`는 소수 둘째 자리까지만 받습니다. 그보다 길면 반올림하지 않고 거부합니다. 부호, 공백, 자릿수 구분 기호, 지수 표기도 거부합니다.
 - `Money`는 0을 허용합니다(빈 잔액). 0원 거래는 서비스가 거절합니다(아래).
 
@@ -182,7 +187,7 @@ WalletService wallets = economy.wallets();
 - `EconomyPackageStructureTest`가 `ensureWallet` 호출이 `WalletLoginParticipant`에만 있는지 검사합니다.
 
 **설정 `economy.starting-balance-minor` (`EconomySettings`)**
-- 단위는 minor(1 coin = 100 minor)이고, 범위는 **0 ~ 10^15 minor**입니다. 기본값은 **0**입니다.
+- 단위는 minor($1 = 100 minor)이고, 범위는 **0 ~ 10^15 minor**입니다. 기본값은 **0**입니다.
 - YAML 정수(`Integer`·`Long`)만 받습니다. 소수(`1.5`, `100.0`), 따옴표로 감싼 숫자(`'100'`), 문자열, `true`, long 범위를 넘는 수, 범위 밖의 수는 `IllegalArgumentException`으로 거부합니다. 잘못된 값을 0으로 바꾸지 않습니다.
 - **키가 없으면 기본값 0**입니다. Bukkit 설정은 null 값을 저장하지 않으므로, 값을 비워 둔 경우(`starting-balance-minor:`)와 `~`도 키가 없는 것과 같이 0이 됩니다.
 
@@ -223,7 +228,7 @@ WalletService wallets = economy.wallets();
 플레이어가 자기 지갑 잔액을 봅니다. 플레이어 이름 인자는 없고, 다른 플레이어의 잔액은 볼 수 없습니다. 내역은 아래 `/balance history`입니다. `BalanceCommand`(`gamecore.command`)가 `LifecycleEvents.COMMANDS`로 등록하며, `plugin.yml`의 `commands`는 쓰지 않습니다.
 
 - **권한:** `gamecore.balance`, 기본값 `true`. 명령 트리와 실행 시점에 모두 검사합니다.
-- **표시:** `Money.format()`을 그대로 씁니다. 100 minor = 1 coin입니다. 예: `Your balance: 12.34 coins`.
+- **표시:** `Money.display()`를 씁니다. 100 minor = $1.00입니다. 예: `Your balance: $1,250`.
 - **읽기 전용:** `WalletService.wallet(UUID)`만 부릅니다. 지갑, 초기 지급(MINT), 원장, 타임스탬프 중 어느 것도 바뀌지 않습니다.
 - **대상:** `CommandSourceStack.getSender()`로 정합니다. `getExecutor()`는 쓰지 않으므로 `/execute as <다른 플레이어> run balance`도 명령을 친 사람의 잔액을 보여 줍니다. 콘솔과 커맨드 블록은 executor를 지정해도 거부합니다(`Only players can use this command.`).
 - **별칭:** Paper에서 별칭은 다른 명령을 덮어쓰지 않습니다. `/bal`이 이미 있으면 WARNING을 남기고, `/balance`와 `/gamecore:bal`로 쓸 수 있습니다. 반대로 `/balance`는 같은 이름의 다른 명령을 덮어씁니다.
@@ -234,7 +239,7 @@ WalletService wallets = economy.wallets();
 
 | 상황 | 플레이어가 보는 것 | 서버 로그 |
 |---|---|---|
-| 지갑 있음 | `Your balance: <금액> coins` | 없음 |
+| 지갑 있음 | `Your balance: <금액>`(예: `$1,250`) | 없음 |
 | 지갑 없음(0으로 표시하지 않음) | `You don't have a wallet yet.` | 없음 |
 | DB 오류, DB 닫힘, FAILED | `Could not read your balance. Please try again in a moment.` | 원인과 UUID를 WARNING으로 |
 | 앞선 조회가 아직 진행 중 | `Still checking your balance.` | 없음 |
@@ -250,7 +255,7 @@ WalletService wallets = economy.wallets();
 
 플레이어가 자기 원장 기록을 최신순으로 봅니다(GDD 3.1 변경 불가 원장, 6.1 지갑 확인). 자동 판매 수입이 어디서 들어왔는지, Claim 결제로 얼마가 나갔는지 플레이어가 직접 확인할 수 있습니다. 표시 형식은 `BalanceHistory`, 조회는 기존 `WalletService.history(UUID, beforeEntryId, limit)`를 씁니다.
 
-- **한 줄 형식:** `+121.50 Auto-Sell Terminal payout · 5m ago · balance 1121.50`. 받은 금액은 초록 `+`, 낸 금액은 빨강 `-`입니다. `balance`는 그 기록 직후 자기 잔액(`to_balance_after` 또는 `from_balance_after`)입니다.
+- **한 줄 형식:** `+$121.50 Auto-Sell Terminal payout · 5m ago · balance $1,121.50`. 받은 금액은 초록 `+`, 낸 금액은 빨강 `-`입니다. `balance`는 그 기록 직후 자기 잔액(`to_balance_after` 또는 `from_balance_after`)입니다.
 - **페이지:** 한 페이지 8개, 1~10페이지입니다. 범위 밖 숫자는 명령 문법 오류입니다. `page × 8 + 1`개를 읽어서 다음 페이지가 있을 때만 `Older: /balance history <n+1>`을 붙입니다. 10페이지는 81개라 한 번의 원장 조회 한도(100) 안입니다.
 - **사유 이름:** `market.sell` Sold to the server, `terminal.sell` Auto-Sell Terminal payout, `claim.purchase` Claim purchase, `claim.renewal` Claim renewal, `admin.grant`·`admin.take`·`admin.reset` Added by / Removed by / Reset by an admin. 모르는 사유 코드는 코드 그대로 보여 줍니다.
 - **보이는 범위:** 자기가 보내거나 받은 기록만 보이고, 송금 상대의 UUID나 이름은 표시하지 않습니다. 트랜잭션 ID도 표시하지 않습니다(관리자는 `/gcadmin tx`).

@@ -220,14 +220,14 @@ final class TerminalCommand {
         return ownerOnline ? "<green>Selling every 60 seconds" : "<red>Stopped (owner offline)";
     }
 
-    /** {@code 12.34 coins, 5 minutes ago}, or {@code none yet}. */
+    /** {@code $12.34, 5 minutes ago}, or {@code none yet}. */
     static String lastSale(TerminalStatus status, long now) {
         OptionalLong minor = status.lastSaleMinor();
         OptionalLong at = status.lastSaleAt();
         if (minor.isEmpty() || at.isEmpty()) {
             return "none yet";
         }
-        return Money.ofMinor(minor.getAsLong()).format() + " coins, " + ago(Math.max(0, now - at.getAsLong()));
+        return Money.ofMinor(minor.getAsLong()).display() + ", " + ago(Math.max(0, now - at.getAsLong()));
     }
 
     static String ago(long millis) {

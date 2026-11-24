@@ -220,8 +220,8 @@ public final class SellCommand implements Listener {
         busy.remove(id);
         switch (result) {
             case SaleResult.Sold sold -> tell(id, sold(quantities, sold));
-            case SaleResult.AlreadySold already -> tell(id, MINI_MESSAGE.deserialize("<green>Sold for <amount> coins.",
-                    Placeholder.unparsed("amount", already.entry().amount().format())));
+            case SaleResult.AlreadySold already -> tell(id, MINI_MESSAGE.deserialize("<green>Sold for <amount>.",
+                    Placeholder.unparsed("amount", already.entry().amount().display())));
             case SaleResult.Rejected rejected -> {
                 giveBack(id, taken);
                 tell(id, MINI_MESSAGE.deserialize("<yellow><reason>", Placeholder.unparsed("reason", explain(rejected))));
@@ -236,14 +236,14 @@ public final class SellCommand implements Listener {
             tell(id, PREVIEW_FAILED);
             return;
         }
-        StringBuilder text = new StringBuilder("<gray>Your inventory would sell for about <green><total> coins</green>:");
+        StringBuilder text = new StringBuilder("<gray>Your inventory would sell for about <green><total></green>:");
         List<net.kyori.adventure.text.minimessage.tag.resolver.TagResolver> resolvers = new ArrayList<>();
-        resolvers.add(Placeholder.unparsed("total", quote.total().format()));
+        resolvers.add(Placeholder.unparsed("total", quote.total().display()));
         int line = 0;
         for (Map.Entry<MarketResource, Money> part : quote.parts().entrySet()) {
-            text.append("\n<gray>- <r").append(line).append(">: <a").append(line).append("> coins");
+            text.append("\n<gray>- <r").append(line).append(">: <a").append(line).append(">");
             resolvers.add(Placeholder.unparsed("r" + line, displayName(part.getKey())));
-            resolvers.add(Placeholder.unparsed("a" + line, part.getValue().format()));
+            resolvers.add(Placeholder.unparsed("a" + line, part.getValue().display()));
             line++;
         }
         text.append("\n<dark_gray>Prices fall as more is sold; the real sale may pay less.");
@@ -255,8 +255,8 @@ public final class SellCommand implements Listener {
     // hand without noticing it was not the one they meant.
     private static Component sold(Map<MarketResource, Long> quantities, SaleResult.Sold sold) {
         List<net.kyori.adventure.text.minimessage.tag.resolver.TagResolver> resolvers = new ArrayList<>();
-        StringBuilder text = new StringBuilder("<green>Sold for <total> coins:");
-        resolvers.add(Placeholder.unparsed("total", sold.total().format()));
+        StringBuilder text = new StringBuilder("<green>Sold for <total>:");
+        resolvers.add(Placeholder.unparsed("total", sold.total().display()));
         List<String> lines = soldLines(quantities, sold.parts());
         for (int i = 0; i < lines.size(); i++) {
             text.append("\n<gray>- <l").append(i).append(">");
@@ -266,12 +266,12 @@ public final class SellCommand implements Listener {
                 net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(resolvers));
     }
 
-    /** One line per resource sold, such as {@code 64 bone meal: 2.55 coins}. Condensed items count as raw. */
+    /** One line per resource sold, such as {@code 64 bone meal: $2.55}. Condensed items count as raw. */
     static List<String> soldLines(Map<MarketResource, Long> quantities, Map<MarketResource, Money> parts) {
         List<String> lines = new ArrayList<>();
         for (Map.Entry<MarketResource, Money> part : new EnumMap<>(parts).entrySet()) {
             long quantity = quantities.getOrDefault(part.getKey(), 0L);
-            lines.add(quantity + " " + displayName(part.getKey()) + ": " + part.getValue().format() + " coins");
+            lines.add(quantity + " " + displayName(part.getKey()) + ": " + part.getValue().display());
         }
         return lines;
     }
@@ -284,7 +284,7 @@ public final class SellCommand implements Listener {
         return switch (rejected.reason()) {
             case NOTHING_TO_SELL -> "You have nothing the server buys.";
             case NOT_BOUGHT -> "The server does not buy that right now.";
-            case TOO_SMALL -> "That is worth less than 0.01 coins. Sell more at once.";
+            case TOO_SMALL -> "That is worth less than $0.01. Sell more at once.";
             case TOO_LARGE -> "That sale is too large. Sell less at once.";
             case WALLET -> "Your wallet could not receive the payment.";
         };

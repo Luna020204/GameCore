@@ -86,10 +86,10 @@ final class BalanceHistory {
         String color = received ? "green" : "red";
         return MINI_MESSAGE.deserialize("<" + color + ">" + (received ? "+" : "-") + "<amount></" + color + "> "
                         + "<gray><label></gray> <dark_gray>· <ago> · balance <after>",
-                Placeholder.unparsed("amount", entry.amount().format()),
+                Placeholder.unparsed("amount", entry.amount().display()),
                 Placeholder.unparsed("label", label(entry.reason().code())),
                 Placeholder.unparsed("ago", ago(entry.createdAt(), now)),
-                Placeholder.unparsed("after", Money.ofMinor(after.orElseThrow()).format()));
+                Placeholder.unparsed("after", Money.ofMinor(after.orElseThrow()).display()));
     }
 
     static String label(String reasonCode) {
