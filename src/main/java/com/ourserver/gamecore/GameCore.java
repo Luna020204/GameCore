@@ -60,6 +60,7 @@ import com.ourserver.gamecore.terminal.TerminalModule;
 import com.ourserver.gamecore.welcome.WelcomeChat;
 import com.ourserver.gamecore.welcome.WelcomeCommand;
 import com.ourserver.gamecore.welcome.WelcomeSettings;
+import com.ourserver.gamecore.world.FarmlandTrampleListener;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 import java.time.Clock;
@@ -179,6 +180,8 @@ public final class GameCore extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ClaimPaper(this, customItems, services.wallets(), vouchers, claim,
                 ClaimPaper.price(getConfig()::get)), this);
         getServer().getPluginManager().registerEvents(new ClaimProtectionListener(services.claims().index(), permissions), this);
+        // Farmland is never trampled to dirt, in claims or the wild; drying out and blocks on top stay vanilla.
+        getServer().getPluginManager().registerEvents(new FarmlandTrampleListener(), this);
         // Its timer is cancelled with every other task in onDisable.
         ClaimExpiryNotifier expiryNotifier = new ClaimExpiryNotifier(services.claims().index(), this);
         getServer().getPluginManager().registerEvents(expiryNotifier, this);
