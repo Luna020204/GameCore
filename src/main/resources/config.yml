@@ -43,6 +43,13 @@ economy:
   # changing it later never pays wallets that already exist.
   starting-balance-minor: 0
 
+trade:
+  # The player market (/ah). Each player may have this many items for sale at once; a listing comes
+  # back to its seller after listing-hours; fee-percent of every sale leaves the economy.
+  max-listings: 10
+  listing-hours: 48
+  fee-percent: 5
+
 market:
   blocks:
     # Every placeable block is also bought, each with its own price that falls as it is sold and
