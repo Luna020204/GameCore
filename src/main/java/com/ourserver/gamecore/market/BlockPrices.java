@@ -103,6 +103,9 @@ public final class BlockPrices {
             Map.entry("_BUTTON", new BigDecimal("0.5")), Map.entry("_TRAPDOOR", BigDecimal.ONE),
             Map.entry("_DOOR", BigDecimal.ONE), Map.entry("_SIGN", BigDecimal.ONE));
 
+    /** The longest resource code market_sales accepts; a few long-named decorative blocks are left out. */
+    static final int MAX_CODE_LENGTH = 32;
+
     static final BigDecimal FILLER_PRICE = new BigDecimal("0.01");
     /** Everything not priced otherwise: plants, crafted blocks and decorations. */
     static final BigDecimal DEFAULT_PRICE = new BigDecimal("0.01");
@@ -191,7 +194,8 @@ public final class BlockPrices {
 
     // A placeable block, minus the ones the server never buys.
     static boolean sellable(String name) {
-        return !name.startsWith("LEGACY_") && !NOT_BOUGHT.contains(name) && !name.endsWith("SHULKER_BOX") && !name.startsWith("INFESTED_")
+        // market_sales stores a resource code of 1-32 lowercase letters and underscores (V3).
+        return name.length() <= MAX_CODE_LENGTH && name.matches("[A-Z_]+") && !name.startsWith("LEGACY_") && !NOT_BOUGHT.contains(name) && !name.endsWith("SHULKER_BOX") && !name.startsWith("INFESTED_")
                 && !name.contains("COMMAND_BLOCK") && !name.startsWith("STRUCTURE_") && !name.startsWith("TEST_");
     }
 
