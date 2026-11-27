@@ -27,7 +27,7 @@ public final class MarketResource implements Comparable<MarketResource> {
 
     private static final MarketResource[] CORE = {IRON, GOLD, BONE_MEAL};
     private static final int BLOCK = Integer.MAX_VALUE;
-    private static final Pattern CODE = Pattern.compile("[a-z0-9_]{1,64}");
+    private static final Pattern CODE = Pattern.compile("[a-z_]{1,32}");
     private static final ConcurrentMap<String, MarketResource> BLOCKS = new ConcurrentHashMap<>();
 
     private final String code;
@@ -47,7 +47,7 @@ public final class MarketResource implements Comparable<MarketResource> {
     public static MarketResource block(String code) {
         Objects.requireNonNull(code, "code");
         if (!CODE.matcher(code).matches()) {
-            throw new IllegalArgumentException("A block code is lowercase letters, digits and underscores: " + code);
+            throw new IllegalArgumentException("A block code is 1-32 lowercase letters and underscores: " + code);
         }
         for (MarketResource core : CORE) {
             if (core.code.equals(code)) {
@@ -57,7 +57,7 @@ public final class MarketResource implements Comparable<MarketResource> {
         return BLOCKS.computeIfAbsent(code, key -> new MarketResource(key, BLOCK));
     }
 
-    /** The stored code: lowercase letters, digits and underscores. */
+    /** The stored code: 1-32 lowercase letters and underscores, as market_sales requires. */
     public String code() {
         return code;
     }

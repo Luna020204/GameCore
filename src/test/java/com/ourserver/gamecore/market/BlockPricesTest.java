@@ -71,6 +71,16 @@ class BlockPricesTest {
     }
 
     @Test
+    void namesTooLongForTheSalesTableAreNotBought() {
+        BlockPrices prices = BlockPrices.of(BigDecimal.ONE, List.of("WAXED_WEATHERED_CUT_COPPER_STAIRS",
+                "POLISHED_BLACKSTONE_PRESSURE_PLATE", "WAXED_OXIDIZED_CUT_COPPER_STAIRS"));
+        assertTrue(prices.sale(Material.WAXED_WEATHERED_CUT_COPPER_STAIRS).isEmpty(), "33 characters");
+        assertTrue(prices.sale(Material.POLISHED_BLACKSTONE_PRESSURE_PLATE).isEmpty(), "34 characters");
+        assertTrue(prices.sale(Material.WAXED_OXIDIZED_CUT_COPPER_STAIRS).isPresent(), "32 characters fit");
+        assertThrows(IllegalArgumentException.class, () -> MarketResource.block("a".repeat(33)));
+    }
+
+    @Test
     void shapesAreWorthNoMoreThanTheBlocksTheyAreCutFrom() {
         assertEquals(0, base(Material.OAK_LOG).compareTo(base(Material.OAK_PLANKS).multiply(BigDecimal.valueOf(4))),
                 "one log makes four planks");
