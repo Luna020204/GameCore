@@ -3,11 +3,11 @@ package com.ourserver.gamecore.economy;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.TreeMap;
 
 /**
  * Validated price curves from {@code config.yml} (GC-203), one per sellable resource:
@@ -45,10 +45,18 @@ public record MarketSettings(Map<MarketResource, PriceCurve> curves) {
 
     public MarketSettings {
         Objects.requireNonNull(curves, "curves");
-        EnumMap<MarketResource, PriceCurve> copy = new EnumMap<>(MarketResource.class);
+        TreeMap<MarketResource, PriceCurve> copy = new TreeMap<>();
         curves.forEach((resource, curve) -> copy.put(Objects.requireNonNull(resource, "resource"),
                 Objects.requireNonNull(curve, "curve")));
         curves = Collections.unmodifiableMap(copy);
+    }
+
+    /** These settings plus {@code more} curves (block prices); a resource in both keeps its configured curve. */
+    public MarketSettings with(Map<MarketResource, PriceCurve> more) {
+        Objects.requireNonNull(more, "more");
+        Map<MarketResource, PriceCurve> merged = new TreeMap<>(more);
+        merged.putAll(curves);
+        return new MarketSettings(merged);
     }
 
     /** The curve of a resource, or empty when the server does not buy it. */
@@ -67,7 +75,7 @@ public record MarketSettings(Map<MarketResource, PriceCurve> curves) {
      */
     public static MarketSettings parse(Function<String, Object> config) {
         Objects.requireNonNull(config, "config");
-        Map<MarketResource, PriceCurve> curves = new EnumMap<>(MarketResource.class);
+        Map<MarketResource, PriceCurve> curves = new TreeMap<>();
         for (MarketResource resource : MarketResource.values()) {
             String prefix = RESOURCES_PATH + "." + resource.code() + ".";
             Object base = config.apply(prefix + BASE_PRICE);

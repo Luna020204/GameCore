@@ -2,11 +2,11 @@ package com.ourserver.gamecore.terminal;
 
 import com.ourserver.gamecore.economy.MarketResource;
 import com.ourserver.gamecore.economy.TransactionId;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.TreeMap;
 
 /** Immutable sale intent stored alongside the still-reserved stacks in one barrel. */
 record ReservedSale(UUID id, UUID recipient, Map<Integer, String> slots, Map<MarketResource, Long> quantities) {
@@ -44,10 +44,11 @@ record ReservedSale(UUID id, UUID recipient, Map<Integer, String> slots, Map<Mar
             String[] pair = entry.split(":", 2);
             slots.put(Integer.parseInt(pair[0]), pair[1]);
         }
-        Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
+        Map<MarketResource, Long> quantities = new TreeMap<>();
         for (String entry : fields[4].split(",")) {
             String[] pair = entry.split(":", 2);
-            quantities.put(MarketResource.fromCode(pair[0]).orElseThrow(), Long.parseLong(pair[1]));
+            quantities.put(MarketResource.fromCode(pair[0]).orElseGet(() -> MarketResource.block(pair[0])),
+                    Long.parseLong(pair[1]));
         }
         return new ReservedSale(UUID.fromString(fields[1]), UUID.fromString(fields[2]), slots, quantities);
     }

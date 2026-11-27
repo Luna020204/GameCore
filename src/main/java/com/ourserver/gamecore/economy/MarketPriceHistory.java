@@ -10,11 +10,11 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.TreeMap;
 
 /**
  * The server buy price per resource over time (GDD 7.2 {@code market_price_history}). Sampled every
@@ -95,8 +95,8 @@ public final class MarketPriceHistory {
     /** The lowest and highest sampled price of each resource since {@code since}, in minor units per raw item. */
     public CompletableFuture<List<PriceRange>> ranges(long since) {
         return database.submit(connection -> {
-            Map<MarketResource, BigDecimal[]> lowHigh = new EnumMap<>(MarketResource.class);
-            Map<MarketResource, Integer> samples = new EnumMap<>(MarketResource.class);
+            Map<MarketResource, BigDecimal[]> lowHigh = new TreeMap<>();
+            Map<MarketResource, Integer> samples = new TreeMap<>();
             try (PreparedStatement statement = connection.prepareStatement(SINCE)) {
                 statement.setLong(1, since);
                 try (ResultSet rows = statement.executeQuery()) {

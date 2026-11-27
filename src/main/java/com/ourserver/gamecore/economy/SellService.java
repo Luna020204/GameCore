@@ -5,14 +5,14 @@ import com.ourserver.gamecore.database.DatabaseManager;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
-import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Every server purchase goes through here (GC-204, GDD 3.2): manual {@code /sell} and the auto-sell
@@ -61,8 +61,8 @@ public final class SellService {
         }
         long now = clock.millis();
         return database.submit(connection -> {
-            Map<MarketResource, Money> parts = new EnumMap<>(MarketResource.class);
-            Set<MarketResource> notBought = EnumSet.noneOf(MarketResource.class);
+            Map<MarketResource, Money> parts = new TreeMap<>();
+            Set<MarketResource> notBought = new TreeSet<>();
             Money total = Money.ZERO;
             for (Map.Entry<MarketResource, Long> item : wanted.entrySet()) {
                 if (!pricing.buys(item.getKey())) {
@@ -127,7 +127,7 @@ public final class SellService {
         if (existing.isPresent()) {
             return new SaleResult.AlreadySold(existing.get());
         }
-        Map<MarketResource, Money> parts = new EnumMap<>(MarketResource.class);
+        Map<MarketResource, Money> parts = new TreeMap<>();
         Money total = Money.ZERO;
         try {
             for (Map.Entry<MarketResource, Long> item : wanted.entrySet()) {
@@ -161,7 +161,7 @@ public final class SellService {
     // The resources with a quantity above zero, in a stable order.
     private static Map<MarketResource, Long> positive(Map<MarketResource, Long> quantities) {
         Objects.requireNonNull(quantities, "quantities");
-        Map<MarketResource, Long> result = new EnumMap<>(MarketResource.class);
+        Map<MarketResource, Long> result = new TreeMap<>();
         quantities.forEach((resource, quantity) -> {
             Objects.requireNonNull(resource, "resource");
             Objects.requireNonNull(quantity, "quantity");

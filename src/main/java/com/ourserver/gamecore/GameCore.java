@@ -140,7 +140,7 @@ public final class GameCore extends JavaPlugin {
             getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                     event -> crafterFeature.register(event.registrar()));
         }
-        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled());
+        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled(), services.blockPrices());
         // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
         terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index(),
                 services.autoSell());

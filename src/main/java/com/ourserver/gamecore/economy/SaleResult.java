@@ -1,9 +1,9 @@
 package com.ourserver.gamecore.economy;
 
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /** The outcome of {@link SellService#sell}. */
 public sealed interface SaleResult permits SaleResult.Sold, SaleResult.AlreadySold, SaleResult.Rejected {
@@ -19,7 +19,7 @@ public sealed interface SaleResult permits SaleResult.Sold, SaleResult.AlreadySo
         public Sold {
             Objects.requireNonNull(total, "total");
             Objects.requireNonNull(entry, "entry");
-            parts = Collections.unmodifiableMap(new EnumMap<>(Objects.requireNonNull(parts, "parts")));
+            parts = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(parts, "parts")));
         }
     }
 

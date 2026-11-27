@@ -85,8 +85,10 @@ public final class GuidePages {
 
     private static String sell() {
         return "<gold>Selling</gold>"
-                + "\n<gray><white>/sell hand</white> sells what you hold, <white>/sell inventory</white> sells everything"
-                + " the server buys, and <white>/sell preview</white> shows what you would get without selling."
+                + "\n<gray><white>/sell hand</white> sells what you hold, <white>/sell inventory</white> sells your iron,"
+                + " gold and bone meal, <white>/sell blocks</white> sells every block you carry, and"
+                + " <white>/sell preview</white> shows what you would get without selling."
+                + "\n<gray>Every placeable block sells; common ones like cobblestone pay very little, rare ores much more."
                 + "\n<gray><white>/market</white> shows the server's buy prices. Prices fall as more is sold and"
                 + " recover as those sales age past 24 hours."
                 + "\n<gray><white>/balance</white> shows your balance in dollars. Claims are paid from it.";

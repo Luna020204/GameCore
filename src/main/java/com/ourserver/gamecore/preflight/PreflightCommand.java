@@ -19,13 +19,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.stream.Stream;
+import java.util.TreeSet;
 
 /**
  * {@code /gccheck}: whether this server is set up the way the beta needs (GDD 10.1). Also run once
@@ -142,7 +142,7 @@ public final class PreflightCommand {
 
     // Main thread: world rules may only be read there. The folder listing is small and local.
     private PreflightCheck.Inputs inputs() {
-        Set<MarketResource> priced = EnumSet.noneOf(MarketResource.class);
+        Set<MarketResource> priced = new TreeSet<>();
         for (MarketResource resource : MarketResource.values()) {
             if (market.curve(resource).isPresent()) {
                 priced.add(resource);
