@@ -267,12 +267,44 @@ public final class Migrations {
                     + " CHECK (typeof(updated_at) = 'integer' AND updated_at >= 0)"
                     + ")");
 
+    /**
+     * The player market ({@code /ah}): one row per listing. {@code item} is the stack as Paper's
+     * serialized bytes. A listing is {@code active} until it is bought ({@code bought}, waiting for the
+     * buyer to collect it), cancelled or expired ({@code returned}, waiting for the seller), and then
+     * {@code collected}.
+     */
+    static final Migration V11_PLAYER_MARKET = Migration.ofStatements(11, "Create player market listings",
+            "CREATE TABLE market_listings ("
+                    + " listing_id INTEGER PRIMARY KEY,"
+                    + " seller_uuid TEXT NOT NULL REFERENCES players(player_uuid),"
+                    + " item BLOB NOT NULL,"
+                    + " item_name TEXT NOT NULL,"
+                    + " amount INTEGER NOT NULL,"
+                    + " price_minor INTEGER NOT NULL,"
+                    + " listed_at INTEGER NOT NULL,"
+                    + " expires_at INTEGER NOT NULL,"
+                    + " state TEXT NOT NULL DEFAULT 'active',"
+                    + " buyer_uuid TEXT REFERENCES players(player_uuid),"
+                    + " closed_at INTEGER,"
+                    + " CHECK (typeof(item) = 'blob' AND length(item) BETWEEN 1 AND 65536),"
+                    + " CHECK (typeof(item_name) = 'text' AND length(item_name) BETWEEN 1 AND 128),"
+                    + " CHECK (typeof(amount) = 'integer' AND amount BETWEEN 1 AND 99),"
+                    + " CHECK (typeof(price_minor) = 'integer' AND price_minor BETWEEN 1 AND 10000000000),"
+                    + " CHECK (typeof(listed_at) = 'integer' AND listed_at >= 0),"
+                    + " CHECK (typeof(expires_at) = 'integer' AND expires_at > listed_at),"
+                    + " CHECK (state IN ('active', 'bought', 'returned', 'collected')),"
+                    + " CHECK (state <> 'bought' OR buyer_uuid IS NOT NULL)"
+                    + ")",
+            "CREATE INDEX market_listings_active ON market_listings(state, listed_at)",
+            "CREATE INDEX market_listings_seller ON market_listings(seller_uuid, state)",
+            "CREATE INDEX market_listings_buyer ON market_listings(buyer_uuid, state)");
+
     private Migrations() {
     }
 
     public static List<Migration> all() {
         return List.of(V1_PLAYERS, V2_WALLETS_AND_LEDGER, V3_MARKET_SALES, V4_CLAIMS, V5_CLAIM_MEMBERS,
                 V6_STARTER_VOUCHERS, V7_ADMIN_EVENTS, V8_PLAYTEST_MILESTONES, V9_MARKET_PRICE_HISTORY,
-                V10_PLAYER_SETTINGS);
+                V10_PLAYER_SETTINGS, V11_PLAYER_MARKET);
     }
 }

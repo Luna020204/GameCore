@@ -36,6 +36,8 @@ final class BalanceHistory {
             "claim.purchase", "Claim purchase",
             "claim.renewal", "Claim renewal",
             "claim.paper", "Claim Paper",
+            "trade.purchase", "Player market",
+            "trade.fee", "Player market fee",
             "admin.grant", "Added by an admin",
             "admin.take", "Removed by an admin",
             "admin.reset", "Reset by an admin");

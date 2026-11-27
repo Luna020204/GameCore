@@ -51,6 +51,9 @@ import com.ourserver.gamecore.sidebar.SidebarSettings;
 import com.ourserver.gamecore.tab.TabDashboard;
 import com.ourserver.gamecore.tab.TabSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
+import com.ourserver.gamecore.trade.TradeCommand;
+import com.ourserver.gamecore.trade.TradeService;
+import com.ourserver.gamecore.trade.TradeSettings;
 import com.ourserver.gamecore.travel.CombatTags;
 import com.ourserver.gamecore.travel.HomeCommand;
 import com.ourserver.gamecore.travel.HomeSettings;
@@ -165,6 +168,13 @@ public final class GameCore extends JavaPlugin {
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         getServer().getPluginManager().registerEvents(market.menuListener(), this);
+        // The player market (/ah). Its expiry timer is cancelled with every other task in onDisable.
+        TradeService tradeService = new TradeService(services.database(), services.wallets(),
+                TradeSettings.parse(getConfig()::get), Clock.systemUTC());
+        TradeCommand trade = new TradeCommand(this, tradeService, customItems.identifier());
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> trade.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(trade, this);
+        getServer().getScheduler().runTaskTimer(this, trade::expire, TradeCommand.EXPIRY_TICKS, TradeCommand.EXPIRY_TICKS);
         // MS-107: /claim border on|off. Its timer is cancelled with every other task in onDisable.
         ClaimBorders borders = new ClaimBorders(this, services.database(), services.claims().index(),
                 ClaimBorderSettings.parse(getConfig()::get));

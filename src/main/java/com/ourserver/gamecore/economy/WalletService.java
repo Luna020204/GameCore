@@ -165,6 +165,52 @@ public final class WalletService {
     }
 
     /**
+     * Pays another player for something and runs that module's database work in the same
+     * transaction (the player market): {@code from} pays {@code amount}, {@code to} receives
+     * {@code amount - fee} (a TRANSFER) and {@code fee} leaves the economy (a SINK under
+     * {@code id + ":fee"}). Like {@link #sinkWith}, {@code work} runs first and a refusal of either
+     * payment rolls everything back.
+     */
+    public <T> CompletableFuture<PaidWork<T>> payWith(TransactionId id, UUID from, UUID to, Money amount, Money fee,
+                                                     Reason reason, Reason feeReason, SqlWork<T> work) {
+        if (id == null || from == null || to == null || amount == null || fee == null || reason == null
+                || feeReason == null || work == null) {
+            return CompletableFuture.failedFuture(new NullPointerException("payWith arguments must not be null"));
+        }
+        if (fee.minor() >= amount.minor()) {
+            return CompletableFuture.completedFuture(new PaidWork.Refused<>(
+                    new WalletResult.Rejected(RejectReason.INVALID_AMOUNT, "The fee must be less than the amount")));
+        }
+        TransactionId feeId = TransactionId.of(id.value() + ":fee");
+        long now = clock.millis();
+        return database.inTransaction(connection -> {
+            if (ledger.findByTransactionId(connection, id).isPresent()) {
+                throw new TransactionRejected(RejectReason.TRANSACTION_ID_CONFLICT,
+                        "Transaction ID " + id + " was already used");
+            }
+            T value = work.run(connection);
+            WalletResult paid = apply(connection, new Request(id, LedgerEntryType.TRANSFER, Optional.of(from),
+                    Optional.of(to), amount.minus(fee), reason, now));
+            if (!(paid instanceof WalletResult.Applied applied)) {
+                throw new IllegalStateException("New payment " + id + " was answered " + paid);
+            }
+            if (!fee.isZero()) {
+                WalletResult charged = apply(connection, new Request(feeId, LedgerEntryType.SINK, Optional.of(from),
+                        Optional.empty(), fee, feeReason, now));
+                if (!(charged instanceof WalletResult.Applied)) {
+                    throw new IllegalStateException("New fee " + feeId + " was answered " + charged);
+                }
+            }
+            return (PaidWork<T>) new PaidWork.Paid<>(value, applied.entry());
+        }).exceptionallyCompose(failure -> {
+            Throwable cause = unwrap(failure);
+            return cause instanceof TransactionRejected rejected
+                    ? CompletableFuture.completedFuture(new PaidWork.Refused<>(rejected.toResult()))
+                    : CompletableFuture.failedFuture(cause);
+        });
+    }
+
+    /**
      * Mints inside a caller's transaction, for services that must pay and write something else
      * atomically (the sell service, GC-204). Same rules as {@link #mint}, except that a zero amount
      * is the caller's to refuse. A refusal throws {@link TransactionRejected}, so the caller's
