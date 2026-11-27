@@ -9,7 +9,6 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -20,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The beta set-up check (GDD 10.1), without a server. */
 class PreflightCheckTest {
 
-    private static final Set<MarketResource> ALL = EnumSet.allOf(MarketResource.class);
+    private static final Set<MarketResource> ALL = Set.of(MarketResource.values());
     private static final List<WorldRules> GOOD_WORLDS = List.of(new WorldRules("world", false, true));
 
     private static Inputs good() {

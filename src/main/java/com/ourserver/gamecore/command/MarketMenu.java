@@ -107,11 +107,17 @@ final class MarketMenu implements Listener {
     }
 
     static Material material(MarketResource resource) {
-        return switch (resource) {
-            case IRON -> Material.IRON_INGOT;
-            case GOLD -> Material.GOLD_INGOT;
-            case BONE_MEAL -> Material.BONE_MEAL;
-        };
+        if (resource.equals(MarketResource.IRON)) {
+            return Material.IRON_INGOT;
+        }
+        if (resource.equals(MarketResource.GOLD)) {
+            return Material.GOLD_INGOT;
+        }
+        if (resource.equals(MarketResource.BONE_MEAL)) {
+            return Material.BONE_MEAL;
+        }
+        Material block = Material.matchMaterial(resource.code());
+        return block == null ? Material.BARRIER : block;
     }
 
     private static Component plain(Component line) {

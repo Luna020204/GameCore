@@ -22,7 +22,6 @@ import com.google.common.hash.Hashing;
 import java.util.HashMap;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.TreeMap;
 
 /**
  * The Auto-Sell Terminal sell cycle (GC-306, GDD 4.3). Every 60 seconds, each terminal in a loaded
@@ -138,7 +138,7 @@ final class TerminalSellCycle implements Runnable {
                     blocks.readStatus(barrel).paused(), false)) return;
             if (!claimAllowsSelling(barrel)) return;
             Map<Integer, String> slots = new HashMap<>();
-            Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
+            Map<MarketResource, Long> quantities = new TreeMap<>();
             ItemStack[] stock = barrel.getInventory().getContents();
             for (int slot = 0; slot < stock.length; slot++) {
                 ItemStack item = stock[slot];

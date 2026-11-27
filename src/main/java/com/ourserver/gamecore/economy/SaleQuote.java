@@ -1,11 +1,11 @@
 package com.ourserver.gamecore.economy;
 
 import java.util.Collections;
-import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * What a sale would pay right now ({@link SellService#quote}). Only an estimate: another sale before
@@ -19,8 +19,8 @@ public record SaleQuote(Money total, Map<MarketResource, Money> parts, Set<Marke
 
     public SaleQuote {
         Objects.requireNonNull(total, "total");
-        parts = Collections.unmodifiableMap(new EnumMap<>(Objects.requireNonNull(parts, "parts")));
-        EnumSet<MarketResource> copy = EnumSet.noneOf(MarketResource.class);
+        parts = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(parts, "parts")));
+        TreeSet<MarketResource> copy = new TreeSet<>();
         copy.addAll(Objects.requireNonNull(notBought, "notBought"));
         notBought = Collections.unmodifiableSet(copy);
     }

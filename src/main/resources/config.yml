@@ -44,6 +44,13 @@ economy:
   starting-balance-minor: 0
 
 market:
+  blocks:
+    # Every placeable block is also bought, each with its own price that falls as it is sold and
+    # recovers over 24 hours. Common blocks are cheapest (cobblestone 0.01, diamond ore 15, ancient
+    # debris 40); iron and gold blocks and ores sell as iron and gold. The multiplier scales every
+    # block price; false switches block buying off.
+    enabled: true
+    price-multiplier: 1
   # Server buy prices (GC-203). Not set by default, so the server buys nothing until an
   # operator adds a resource here. The price function and its numbers still need approval
   # before the beta (docs/market.md).

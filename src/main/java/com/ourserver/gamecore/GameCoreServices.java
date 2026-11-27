@@ -14,6 +14,7 @@ import com.ourserver.gamecore.economy.EconomySettings;
 import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketPriceHistory;
 import com.ourserver.gamecore.economy.MarketSettings;
+import com.ourserver.gamecore.market.BlockPrices;
 import com.ourserver.gamecore.economy.MarketSupply;
 import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
@@ -50,12 +51,13 @@ import java.util.logging.Logger;
  * @param marketSupply            the 24-hour supply V per resource, for admin inspection
  * @param marketSettings          the configured price curves, for admin inspection
  * @param priceHistory            price samples per resource (GDD 7.2)
+ * @param blockPrices             what the server pays for every placeable block
  */
 record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeout,
                         PlayerAccountService accounts, PlayerLoginHandler loginHandler, WalletService wallets,
                         SellService sales, MarketBoard marketBoard, ClaimService claims,
                         AdminAudit adminAudit, AutoSellSwitch autoSell, MarketSupply marketSupply,
-                        MarketSettings marketSettings, MarketPriceHistory priceHistory) {
+                        MarketSettings marketSettings, MarketPriceHistory priceHistory, BlockPrices blockPrices) {
 
     /**
      * Reads every setting first, so a bad value stops startup before anything is opened. Then
@@ -73,7 +75,8 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
                 config.get("database.shutdown-timeout-seconds"));
         IdentitySettings identitySettings = IdentitySettings.parse(config.get(IdentitySettings.LOGIN_TIMEOUT_KEY));
         EconomySettings economySettings = EconomySettings.parse(config.get(EconomySettings.STARTING_BALANCE_KEY));
-        MarketSettings marketSettings = MarketSettings.parse(config::get);
+        BlockPrices blockPrices = blockPrices(config, logger);
+        MarketSettings marketSettings = MarketSettings.parse(config::get).with(blockPrices.curves());
         databaseSettings.checkRealPathInside(dataFolder);
 
         DatabaseManager database = DatabaseBootstrap.start(databaseSettings, logger, Migrations.all(), clock);
@@ -86,6 +89,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             ClaimService claims = new ClaimService(database, clock, economy.wallets());
             awaitClaimIndex(claims.loadIndex(), databaseSettings.startupTimeout());
             logger.info("Loaded " + claims.index().size() + " active claim(s) for protection");
+            logger.info("The market buys " + blockPrices.size() + " kinds of block as well as iron, gold and bone meal");
             AdminAudit adminAudit = new AdminAudit(database, clock);
             AutoSellSwitch autoSell = new AutoSellSwitch(awaitAutoSellState(adminAudit.autoSellStopped(),
                     databaseSettings.startupTimeout()));
@@ -94,7 +98,7 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
             }
             return new GameCoreServices(database, shutdownTimeout, accounts, loginHandler, economy.wallets(),
                     economy.sales(), economy.marketBoard(), claims, adminAudit, autoSell, economy.marketSupply(),
-                    marketSettings, economy.priceHistory());
+                    marketSettings, economy.priceHistory(), blockPrices);
         });
     }
 
@@ -190,5 +194,15 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
 
     void close(Logger logger) {
         closeDatabase(database, databaseShutdownTimeout, logger);
+    }
+
+    private static BlockPrices blockPrices(Configuration config, Logger logger) {
+        try {
+            return BlockPrices.from(config::get);
+        } catch (LinkageError | IllegalStateException e) {
+            // Without a running server (tests, tools) nothing says which items are blocks.
+            logger.warning("Blocks are not bought: the server's block list could not be read (" + e + ")");
+            return BlockPrices.NONE;
+        }
     }
 }

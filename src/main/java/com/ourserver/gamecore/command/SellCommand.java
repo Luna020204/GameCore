@@ -26,7 +26,6 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import java.util.TreeMap;
 
 /**
  * {@code /sell hand}, {@code /sell inventory}, {@code /sell preview} (GC-204; the GDD's proposed
@@ -98,6 +98,7 @@ public final class SellCommand implements Listener {
                 .executes(context -> usage(context.getSource().getSender()))
                 .then(Commands.literal("hand").executes(context -> run(context, Mode.HAND)))
                 .then(Commands.literal("inventory").executes(context -> run(context, Mode.INVENTORY)))
+                .then(Commands.literal("blocks").executes(context -> run(context, Mode.BLOCKS)))
                 .then(Commands.literal("preview").executes(context -> run(context, Mode.PREVIEW)))
                 .build();
     }
@@ -105,7 +106,8 @@ public final class SellCommand implements Listener {
     private int usage(CommandSender sender) {
         sender.sendMessage(MINI_MESSAGE.deserialize(
                 "<gray>/sell hand <dark_gray>-</dark_gray> sell what you hold\n"
-                        + "/sell inventory <dark_gray>-</dark_gray> sell everything the server buys\n"
+                        + "/sell inventory <dark_gray>-</dark_gray> sell your iron, gold and bone meal\n"
+                        + "/sell blocks <dark_gray>-</dark_gray> sell every block in your inventory\n"
                         + "/sell preview <dark_gray>-</dark_gray> see what your inventory would pay"));
         return Command.SINGLE_SUCCESS;
     }
@@ -124,7 +126,8 @@ public final class SellCommand implements Listener {
         UUID id = player.getUniqueId();
         List<Slot> slots = sellableSlots(player.getInventory(), mode);
         if (slots.isEmpty()) {
-            player.sendMessage(NOTHING);
+            player.sendMessage(mode == Mode.BLOCKS
+                    ? MINI_MESSAGE.deserialize("<yellow>You carry no blocks the server buys.") : NOTHING);
             return 0;
         }
         if (!busy.add(id)) {
@@ -153,28 +156,29 @@ public final class SellCommand implements Listener {
         List<Slot> slots = new ArrayList<>();
         if (mode == Mode.HAND) {
             int index = inventory.getHeldItemSlot();
-            addIfSellable(slots, index, inventory.getItem(index));
+            addIfSellable(slots, index, inventory.getItem(index), mode);
             return slots;
         }
         // Storage slots only: armour and the off hand are never sold.
         ItemStack[] storage = inventory.getStorageContents();
         for (int index = 0; index < storage.length; index++) {
-            addIfSellable(slots, index, storage[index]);
+            addIfSellable(slots, index, storage[index], mode);
         }
         return slots;
     }
 
-    private void addIfSellable(List<Slot> slots, int index, ItemStack item) {
+    private void addIfSellable(List<Slot> slots, int index, ItemStack item, Mode mode) {
         if (item == null || item.isEmpty()) {
             return;
         }
         sellable.classify(item.getType(), item.getAmount(), identifier.identify(item))
                 .filter(found -> sales.buys(found.resource()))
+                .filter(found -> mode == Mode.HAND || mode == Mode.PREVIEW || found.block() == (mode == Mode.BLOCKS))
                 .ifPresent(found -> slots.add(new Slot(index, item, found)));
     }
 
     private static Map<MarketResource, Long> quantities(List<Slot> slots) {
-        Map<MarketResource, Long> quantities = new EnumMap<>(MarketResource.class);
+        Map<MarketResource, Long> quantities = new TreeMap<>();
         for (Slot slot : slots) {
             quantities.merge(slot.sellable().resource(), slot.sellable().rawQuantity(), Math::addExact);
         }
@@ -269,7 +273,7 @@ public final class SellCommand implements Listener {
     /** One line per resource sold, such as {@code 64 bone meal: $2.55}. Condensed items count as raw. */
     static List<String> soldLines(Map<MarketResource, Long> quantities, Map<MarketResource, Money> parts) {
         List<String> lines = new ArrayList<>();
-        for (Map.Entry<MarketResource, Money> part : new EnumMap<>(parts).entrySet()) {
+        for (Map.Entry<MarketResource, Money> part : new TreeMap<>(parts).entrySet()) {
             long quantity = quantities.getOrDefault(part.getKey(), 0L);
             lines.add(quantity + " " + displayName(part.getKey()) + ": " + part.getValue().display());
         }
@@ -336,7 +340,7 @@ public final class SellCommand implements Listener {
     }
 
     private enum Mode {
-        HAND, INVENTORY, PREVIEW
+        HAND, INVENTORY, BLOCKS, PREVIEW
     }
 
     private record Slot(int index, ItemStack item, SellableItems.Sellable sellable) {
