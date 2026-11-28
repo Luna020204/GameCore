@@ -24,7 +24,9 @@ public final class CompressionModule {
         CompressionRegistry registry = CompressionRegistry.ofEnabled();
         PluginManager plugins = plugin.getServer().getPluginManager();
         plugins.registerEvents(new CompressionItemGuard(registry, items.identifier()), plugin);
-        plugins.registerEvents(new CompressionCraftListener(plugin,
-                CondensedRecipe.CONDENSED_BONE_MEAL, items.identifier(), items.factory()), plugin);
+        plugins.registerEvents(new CondensedToolCraft(plugin, items.identifier(), items.factory()), plugin);
+        for (CondensedRecipe recipe : CondensedRecipe.all()) {
+            plugins.registerEvents(new CompressionCraftListener(plugin, recipe, items.identifier(), items.factory()), plugin);
+        }
     }
 }

@@ -33,6 +33,27 @@ public final class CompressionItems {
                             .decoration(TextDecoration.ITALIC, false))
                     .withEnchantGlint());
 
+    public static final CustomItemDefinition CONDENSED_IRON = condensed(CompressionResource.IRON, "Condensed Iron",
+            NamedTextColor.WHITE, "철 주괴");
+    public static final CustomItemDefinition CONDENSED_GOLD = condensed(CompressionResource.GOLD, "Condensed Gold",
+            NamedTextColor.GOLD, "금 주괴");
+    public static final CustomItemDefinition CONDENSED_DIAMOND = condensed(CompressionResource.DIAMOND, "Condensed Diamond",
+            NamedTextColor.AQUA, "다이아몬드");
+
+    private static CustomItemDefinition condensed(CompressionResource resource, String name, NamedTextColor colour,
+                                                  String raw) {
+        return new CustomItemDefinition(
+                idFor(new CompressionVariant(resource, CompressionTier.TIER_1)),
+                resource.rawMaterial(),
+                1,
+                CustomItemAppearance.of(
+                        Component.text(name, colour).decoration(TextDecoration.ITALIC, false),
+                        Component.text("원본 " + raw + " " + CompressionTier.TIER_1.rawAmount() + "개", NamedTextColor.GRAY)
+                                .decoration(TextDecoration.ITALIC, false),
+                        Component.text("응축 장비의 재료", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false))
+                        .withEnchantGlint());
+    }
+
     // One definition per enabled variant, in CompressionVariant.ENABLED order.
     private static final Map<CompressionVariant, CustomItemDefinition> DEFINITIONS = buildDefinitions();
 
@@ -71,8 +92,23 @@ public final class CompressionItems {
     }
 
     private static CustomItemDefinition definitionOf(CompressionVariant variant) {
-        if (variant.resource() == CompressionResource.BONE_MEAL && variant.tier() == CompressionTier.TIER_1) {
-            return CONDENSED_BONE_MEAL;
+        if (variant.tier() == CompressionTier.TIER_1) {
+            switch (variant.resource()) {
+                case BONE_MEAL -> {
+                    return CONDENSED_BONE_MEAL;
+                }
+                case IRON -> {
+                    return CONDENSED_IRON;
+                }
+                case GOLD -> {
+                    return CONDENSED_GOLD;
+                }
+                case DIAMOND -> {
+                    return CONDENSED_DIAMOND;
+                }
+                default -> {
+                }
+            }
         }
         throw new IllegalStateException("Enabled variant " + variant + " has no item definition");
     }

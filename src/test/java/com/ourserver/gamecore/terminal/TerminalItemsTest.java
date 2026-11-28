@@ -79,7 +79,7 @@ class TerminalItemsTest {
         TerminalItems.registerItems(builder);
         TestCustomItems.registerAll(builder);
 
-        assertEquals(4, builder.build().getAll().size());
+        assertEquals(7, builder.build().getAll().size());
     }
 
     @Test

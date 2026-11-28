@@ -21,6 +21,7 @@ import com.ourserver.gamecore.common.item.CustomItems;
 import com.ourserver.gamecore.common.item.TestCustomItems;
 import com.ourserver.gamecore.compression.CompressionItems;
 import com.ourserver.gamecore.compression.CompressionModule;
+import com.ourserver.gamecore.compression.CondensedTools;
 import com.ourserver.gamecore.compression.CompressionRegistry;
 import com.ourserver.gamecore.compression.CrafterCompressionFeature;
 import com.ourserver.gamecore.database.BackupSettings;
@@ -125,6 +126,7 @@ public final class GameCore extends JavaPlugin {
         // registry is frozen. Order matters only for getAll().
         List<CustomItemProvider> itemProviders = new ArrayList<>();
         itemProviders.add(CompressionItems::registerItems);
+        itemProviders.add(CondensedTools::registerItems);
         itemProviders.add(TerminalItems::registerItems);
         itemProviders.add(StarterVoucher::registerItems);
         itemProviders.add(ClaimPaper::registerItems);

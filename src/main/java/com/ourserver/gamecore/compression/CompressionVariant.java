@@ -12,7 +12,10 @@ import java.util.Objects;
 public record CompressionVariant(CompressionResource resource, CompressionTier tier) {
 
     public static final List<CompressionVariant> ENABLED = List.of(
-            new CompressionVariant(CompressionResource.BONE_MEAL, CompressionTier.TIER_1));
+            new CompressionVariant(CompressionResource.BONE_MEAL, CompressionTier.TIER_1),
+            new CompressionVariant(CompressionResource.IRON, CompressionTier.TIER_1),
+            new CompressionVariant(CompressionResource.GOLD, CompressionTier.TIER_1),
+            new CompressionVariant(CompressionResource.DIAMOND, CompressionTier.TIER_1));
 
     public CompressionVariant {
         Objects.requireNonNull(resource, "resource");

@@ -16,7 +16,9 @@ class CompressionVariantTest {
 
     @Test
     void onlyCondensedBoneMealIsEnabled() {
-        assertEquals(List.of(BONE_MEAL_T1), CompressionVariant.ENABLED);
+        assertEquals(List.of(BONE_MEAL_T1, new CompressionVariant(CompressionResource.IRON, CompressionTier.TIER_1),
+                new CompressionVariant(CompressionResource.GOLD, CompressionTier.TIER_1),
+                new CompressionVariant(CompressionResource.DIAMOND, CompressionTier.TIER_1)), CompressionVariant.ENABLED);
     }
 
     @Test
@@ -31,10 +33,11 @@ class CompressionVariantTest {
     }
 
     @Test
-    void ironTierOneExistsButIsNotEnabled() {
-        CompressionVariant iron = new CompressionVariant(CompressionResource.IRON, CompressionTier.TIER_1);
+    void emeraldTierOneExistsButIsNotEnabled() {
+        CompressionVariant emerald = new CompressionVariant(CompressionResource.EMERALD, CompressionTier.TIER_1);
 
-        assertFalse(iron.isEnabled());
+        assertFalse(emerald.isEnabled());
+        assertTrue(new CompressionVariant(CompressionResource.IRON, CompressionTier.TIER_1).isEnabled());
     }
 
     @Test

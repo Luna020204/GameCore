@@ -31,13 +31,13 @@ class CompressionRegistryTest {
 
     @Test
     void unknownIdIsEmpty() {
-        assertTrue(registry.findById("condensed_iron").isEmpty());
+        assertTrue(registry.findById("condensed_emerald").isEmpty());
         assertTrue(registry.findById("test_custom_item").isEmpty());
     }
 
     @Test
-    void enabledRegistryKnowsOnlyCondensedBoneMeal() {
-        assertEquals(List.of("condensed_bone_meal"), registry.ids());
+    void enabledRegistryKnowsTheEnabledCondensedItems() {
+        assertEquals(List.of("condensed_bone_meal", "condensed_iron", "condensed_gold", "condensed_diamond"), registry.ids());
     }
 
     @Test
