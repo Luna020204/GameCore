@@ -51,6 +51,8 @@ import com.ourserver.gamecore.sidebar.SidebarSettings;
 import com.ourserver.gamecore.tab.TabDashboard;
 import com.ourserver.gamecore.tab.TabSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
+import com.ourserver.gamecore.market.ShopCommand;
+import com.ourserver.gamecore.market.ShopPrices;
 import com.ourserver.gamecore.trade.TradeCommand;
 import com.ourserver.gamecore.trade.TradeService;
 import com.ourserver.gamecore.trade.TradeSettings;
@@ -168,6 +170,10 @@ public final class GameCore extends JavaPlugin {
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         getServer().getPluginManager().registerEvents(market.menuListener(), this);
+        // The server shop (/shop): basic blocks at fixed prices.
+        ShopCommand shop = new ShopCommand(this, services.wallets(), ShopPrices.from(getConfig()::get));
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> shop.register(event.registrar()));
+        getServer().getPluginManager().registerEvents(shop, this);
         // The player market (/ah). Its expiry timer is cancelled with every other task in onDisable.
         TradeService tradeService = new TradeService(services.database(), services.wallets(),
                 TradeSettings.parse(getConfig()::get), Clock.systemUTC());

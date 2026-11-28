@@ -43,6 +43,12 @@ economy:
   # changing it later never pays wallets that already exist.
   starting-balance-minor: 0
 
+shop:
+  # The server shop (/shop) sells basic blocks at fixed prices: price-multiplier times the block's
+  # sell base price, at least 0.05. Keep it above 2, or buying and selling back would pay.
+  enabled: true
+  price-multiplier: 5
+
 trade:
   # The player market (/ah). Each player may have this many items for sale at once; a listing comes
   # back to its seller after listing-hours; fee-percent of every sale leaves the economy.

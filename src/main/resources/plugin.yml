@@ -24,6 +24,9 @@ permissions:
   gamecore.claim:
     description: Allows selecting areas and viewing claims with /claim
     default: true
+  gamecore.shop:
+    description: Allows buying basic blocks from the server at /shop
+    default: true
   gamecore.trade:
     description: Allows buying and selling items with other players at /ah
     default: true
