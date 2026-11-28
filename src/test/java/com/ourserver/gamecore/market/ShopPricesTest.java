@@ -13,41 +13,62 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The server shop's fixed prices can never be bought low and sold back high. */
+/** The server shop's fixed prices can never be bought low and sold back high, even by crafting. */
 class ShopPricesTest {
 
     private static final ShopPrices SHOP = ShopPrices.of(BigDecimal.valueOf(5));
 
     @Test
-    void everyItemIsARealItemWithAPriceAndFitsTheMenu() {
-        assertEquals(ShopPrices.STOCK.size(), SHOP.prices().size());
-        assertTrue(SHOP.prices().size() <= 45);
-        for (String name : SHOP.prices().keySet()) {
-            assertNotNull(Material.getMaterial(name), name);
+    void everyItemIsARealItem() {
+        for (ShopPrices.Category category : ShopPrices.Category.values()) {
+            assertNotNull(Material.getMaterial(category.icon()), category.icon());
+            for (String name : SHOP.prices(category).keySet()) {
+                assertNotNull(Material.getMaterial(name), name);
+            }
         }
+    }
+
+    @Test
+    void theBuildingShopHasEveryWoolAndConcreteColour() {
+        Map<String, Money> building = SHOP.prices(ShopPrices.Category.BUILDING);
+        for (String colour : ShopPrices.COLOURS) {
+            assertEquals(Money.ofMinor(20), building.get(colour + "_WOOL"), colour);
+            assertEquals(Money.ofMinor(8), building.get(colour + "_CONCRETE"), colour);
+        }
+        assertEquals(16, ShopPrices.COLOURS.size());
+        assertEquals(ShopPrices.BUILDING.size() + 32, building.size());
     }
 
     @Test
     void buyingCostsMoreThanTheServerEverPaysBack() {
-        for (Map.Entry<String, Money> entry : SHOP.prices().entrySet()) {
-            BigDecimal mostPaidMinor = BlockPrices.priceInCoins(entry.getKey()).orElseThrow()
-                    .multiply(BigDecimal.valueOf(200));
-            assertTrue(BigDecimal.valueOf(entry.getValue().minor()).compareTo(mostPaidMinor) > 0, entry.getKey());
+        for (ShopPrices.Category category : ShopPrices.Category.values()) {
+            for (Map.Entry<String, Money> entry : SHOP.prices(category).entrySet()) {
+                BigDecimal mostPaidMinor = BlockPrices.priceInCoins(entry.getKey())
+                        .map(coins -> coins.multiply(BigDecimal.valueOf(200))).orElse(BigDecimal.ZERO);
+                assertTrue(BigDecimal.valueOf(entry.getValue().minor()).compareTo(mostPaidMinor) > 0, entry.getKey());
+            }
         }
     }
 
     @Test
-    void cheapBlocksCostTheMinimumAndRareOnesMore() {
-        assertEquals(Money.ofMinor(5), SHOP.prices().get("COBBLESTONE"), "0.05: five times 0.01");
-        assertEquals(Money.ofMinor(5), SHOP.prices().get("OAK_SLAB"), "the minimum");
-        assertEquals(Money.ofMinor(20), SHOP.prices().get("OAK_LOG"), "five times 0.04");
-        assertEquals(Money.ofMinor(250), SHOP.prices().get("OBSIDIAN"), "five times 0.5");
+    void nineRedstoneDustCostMoreThanTheBlockTheyCraftSellsFor() {
+        long dust = SHOP.prices(ShopPrices.Category.FACTORY).get("REDSTONE").minor();
+        BigDecimal blockMostPaidMinor = BlockPrices.priceInCoins("REDSTONE_BLOCK").orElseThrow().multiply(BigDecimal.valueOf(200));
+        assertTrue(BigDecimal.valueOf(dust * 9).compareTo(blockMostPaidMinor) > 0);
+    }
+
+    @Test
+    void factoryBlocksCostMoreThanBuildingBlocks() {
+        assertEquals(Money.ofMinor(5), SHOP.prices(ShopPrices.Category.BUILDING).get("COBBLESTONE"));
+        assertEquals(Money.ofMinor(1500), SHOP.prices(ShopPrices.Category.FACTORY).get("HOPPER"));
+        assertEquals(Money.ofMinor(1000), SHOP.price("OBSERVER"));
+        assertTrue(SHOP.prices(ShopPrices.Category.FACTORY).values().stream().allMatch(price -> price.minor() >= 30));
     }
 
     @Test
     void aMultiplierThatWouldLetPlayersResellIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> ShopPrices.of(BigDecimal.valueOf(2)));
-        assertEquals(0, ShopPrices.from(Map.<String, Object>of(ShopPrices.ENABLED_KEY, false)::get).prices().size());
+        assertTrue(ShopPrices.from(Map.<String, Object>of(ShopPrices.ENABLED_KEY, false)::get).isEmpty());
     }
 
     @Test
