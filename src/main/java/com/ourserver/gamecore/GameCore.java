@@ -53,6 +53,9 @@ import com.ourserver.gamecore.tab.TabDashboard;
 import com.ourserver.gamecore.tab.TabSettings;
 import com.ourserver.gamecore.travel.BorderSettings;
 import com.ourserver.gamecore.market.ShopCommand;
+import com.ourserver.gamecore.quarry.QuarryGems;
+import com.ourserver.gamecore.quarry.QuarryModule;
+import com.ourserver.gamecore.quarry.QuarrySettings;
 import com.ourserver.gamecore.market.ShopPrices;
 import com.ourserver.gamecore.trade.TradeCommand;
 import com.ourserver.gamecore.trade.TradeService;
@@ -86,6 +89,7 @@ public final class GameCore extends JavaPlugin {
     private TabDashboard tab;
     private WelcomeChat welcome;
     private CrafterCompressionFeature crafter;
+    private QuarryModule quarry;
 
     @Override
     public void onEnable() {
@@ -130,6 +134,7 @@ public final class GameCore extends JavaPlugin {
         itemProviders.add(TerminalItems::registerItems);
         itemProviders.add(StarterVoucher::registerItems);
         itemProviders.add(ClaimPaper::registerItems);
+        itemProviders.add(QuarryGems::registerItems);
         if (itemTestCommands) {
             itemProviders.add(TestCustomItems::registerAll);
         }
@@ -147,7 +152,8 @@ public final class GameCore extends JavaPlugin {
             getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                     event -> crafterFeature.register(event.registrar()));
         }
-        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled(), services.blockPrices());
+        SellableItems sellable = new SellableItems(CompressionRegistry.ofEnabled(), services.blockPrices(),
+                QuarryGems::resourceOf);
         // Kept even if a later step fails, so onDisable removes its recipes and stops its sell cycle.
         terminal = new TerminalModule(this, customItems, services.sales(), sellable, services.claims().index(),
                 services.autoSell());
@@ -172,6 +178,15 @@ public final class GameCore extends JavaPlugin {
         MarketCommand market = new MarketCommand(services.marketBoard(), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> market.register(event.registrar()));
         getServer().getPluginManager().registerEvents(market.menuListener(), this);
+        // The quarry (/quarry): a stone world where condensed pickaxes mine gems. stop() in onDisable.
+        QuarrySettings quarrySettings = QuarrySettings.parse(getConfig()::get);
+        if (quarrySettings.enabled()) {
+            QuarryModule quarryModule = new QuarryModule(this, customItems, quarrySettings);
+            quarryModule.enable();
+            quarry = quarryModule;
+            getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> quarryModule.register(event.registrar()));
+            getServer().getPluginManager().registerEvents(quarryModule, this);
+        }
         // The server shop (/shop): basic blocks at fixed prices.
         ShopCommand shop = new ShopCommand(this, services.wallets(), ShopPrices.from(getConfig()::get));
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> shop.register(event.registrar()));
@@ -290,6 +305,10 @@ public final class GameCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (quarry != null) {
+            quarry.stop();
+            quarry = null;
+        }
         getServer().getScheduler().cancelTasks(this);
         if (crafter != null) {
             crafter.stop();

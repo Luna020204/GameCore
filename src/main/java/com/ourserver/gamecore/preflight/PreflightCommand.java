@@ -123,7 +123,10 @@ public final class PreflightCommand {
             NamespacedKey key = world.getKey();
             List<Path> own = distinct(world.getWorldFolder().toPath().toAbsolutePath().normalize().resolve(PAPER_WORLD_FILE),
                     level.resolve("dimensions").resolve(key.getNamespace()).resolve(key.getKey()).resolve(PAPER_WORLD_FILE));
-            read.add(PaperAntiXrayConfig.read(world.getName(), dimension(world.getEnvironment()), defaults, own));
+            // The quarry is solid stone with no ores, so like the End it has nothing to hide.
+            AntiXrayCheck.Dimension dimension = world.getName().equals(com.ourserver.gamecore.quarry.QuarryModule.WORLD_NAME)
+                    ? AntiXrayCheck.Dimension.END : dimension(world.getEnvironment());
+            read.add(PaperAntiXrayConfig.read(world.getName(), dimension, defaults, own));
         }
         return read;
     }

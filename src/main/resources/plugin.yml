@@ -24,6 +24,9 @@ permissions:
   gamecore.claim:
     description: Allows selecting areas and viewing claims with /claim
     default: true
+  gamecore.quarry:
+    description: Allows going to the quarry with /quarry once a Condensed Iron Pickaxe is crafted
+    default: true
   gamecore.shop:
     description: Allows buying basic blocks from the server at /shop
     default: true

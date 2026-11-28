@@ -100,6 +100,10 @@ public final class HomeCommand {
             player.sendMessage(Component.text("You cannot set a home outside the world border.", NamedTextColor.RED));
             return 0;
         }
+        if (here.getWorld().getName().equals("quarry")) {
+            player.sendMessage(Component.text("You cannot set a home in the quarry. /quarry takes you there.", NamedTextColor.RED));
+            return 0;
+        }
         HomeSpot spot = new HomeSpot(here.getWorld().getUID(), here.getX(), here.getY(), here.getZ(),
                 here.getYaw(), here.getPitch());
         PersistentDataContainer data = player.getPersistentDataContainer();

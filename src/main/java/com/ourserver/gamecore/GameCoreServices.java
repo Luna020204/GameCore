@@ -15,6 +15,7 @@ import com.ourserver.gamecore.economy.MarketBoard;
 import com.ourserver.gamecore.economy.MarketPriceHistory;
 import com.ourserver.gamecore.economy.MarketSettings;
 import com.ourserver.gamecore.market.BlockPrices;
+import com.ourserver.gamecore.quarry.QuarrySettings;
 import com.ourserver.gamecore.economy.MarketSupply;
 import com.ourserver.gamecore.economy.SellService;
 import com.ourserver.gamecore.economy.WalletService;
@@ -76,7 +77,8 @@ record GameCoreServices(DatabaseManager database, Duration databaseShutdownTimeo
         IdentitySettings identitySettings = IdentitySettings.parse(config.get(IdentitySettings.LOGIN_TIMEOUT_KEY));
         EconomySettings economySettings = EconomySettings.parse(config.get(EconomySettings.STARTING_BALANCE_KEY));
         BlockPrices blockPrices = blockPrices(config, logger);
-        MarketSettings marketSettings = MarketSettings.parse(config::get).with(blockPrices.curves());
+        MarketSettings marketSettings = MarketSettings.parse(config::get).with(blockPrices.curves())
+                .with(QuarrySettings.parse(config::get).curves());
         databaseSettings.checkRealPathInside(dataFolder);
 
         DatabaseManager database = DatabaseBootstrap.start(databaseSettings, logger, Migrations.all(), clock);

@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import com.ourserver.gamecore.quarry.QuarryModule;
 import com.ourserver.gamecore.travel.WorldBorders;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -240,6 +241,10 @@ public final class ClaimCommand implements Listener {
      */
     private boolean outsideBorder(Player player, ClaimArea area) {
         World world = plugin.getServer().getWorld(area.world());
+        if (world != null && world.getName().equals(QuarryModule.WORLD_NAME)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<red>Land in the quarry cannot be claimed."));
+            return true;
+        }
         if (world == null || WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
             return false;
         }
@@ -291,6 +296,9 @@ public final class ClaimCommand implements Listener {
 
     // Why the area cannot be claimed as it is, or null if nothing known stops it.
     private String problem(World world, ClaimArea area) {
+        if (world.getName().equals(QuarryModule.WORLD_NAME)) {
+            return "land in the quarry cannot be claimed";
+        }
         if (!WorldBorders.inside(world, area.minX(), area.minZ(), area.maxX(), area.maxZ())) {
             return "part of it is outside the world border";
         }

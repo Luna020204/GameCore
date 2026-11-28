@@ -38,6 +38,9 @@ public final class WorldBorders {
         double x = spawn.getBlockX() + 0.5;
         double z = spawn.getBlockZ() + 0.5;
         for (World world : server.getWorlds()) {
+            if (world.getName().equals(com.ourserver.gamecore.quarry.QuarryModule.WORLD_NAME)) {
+                continue; // the quarry keeps its own small border
+            }
             switch (world.getEnvironment()) {
                 case NORMAL -> set(world, x, z, settings.size(), logger);
                 case NETHER -> set(world, x / 8, z / 8, settings.netherSize(), logger);

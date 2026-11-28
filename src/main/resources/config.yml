@@ -43,6 +43,19 @@ economy:
   # changing it later never pays wallets that already exist.
   starting-balance-minor: 0
 
+quarry:
+  # A world of solid stone (/quarry), open to players who have crafted a Condensed Iron Pickaxe.
+  # Only condensed pickaxes mine there; each stone has a chance-percent of dropping each gem, and
+  # gems sell to the server at a fixed price. Mined stone grows back after regrow-seconds.
+  enabled: true
+  size: 200
+  regrow-seconds: 300
+  gems:
+    quartz_gem: {chance-percent: 0.1, price: 30}
+    amethyst_gem: {chance-percent: 0.03, price: 100}
+    prismarine_gem: {chance-percent: 0.0075, price: 400}
+    fluxite: {chance-percent: 0.001, price: 2000}
+
 shop:
   # The server shop (/shop) sells basic blocks at fixed prices: price-multiplier times the block's
   # sell base price, at least 0.05. Keep it above 2, or buying and selling back would pay.
