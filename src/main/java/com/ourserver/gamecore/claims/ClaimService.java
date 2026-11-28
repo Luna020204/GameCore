@@ -237,6 +237,37 @@ public final class ClaimService {
      * tried without waiting days. The new expiry must be in the future; the claim then expires on its
      * own, exactly as a real one would. Empty if the claim is not active (or expired meanwhile).
      */
+    /** The outcome of {@link #abandon}. */
+    public enum AbandonResult { ABANDONED, NOT_ACTIVE, NOT_OWNER }
+
+    /**
+     * The owner gives up an active claim: it expires now, exactly as if its time had run out. Nothing is
+     * refunded, and the usual {@link #LOCKOUT} then keeps everyone, the owner too, from claiming the ground.
+     */
+    public CompletableFuture<AbandonResult> abandon(UUID actor, UUID claimId) {
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(claimId, "claimId");
+        long now = clock.millis();
+        ActiveClaim active = index.byId(claimId).orElse(null);
+        if (active == null || !active.claim().isActiveAt(now)) {
+            return CompletableFuture.completedFuture(AbandonResult.NOT_ACTIVE);
+        }
+        Claim old = active.claim();
+        if (!old.owner().equals(actor)) {
+            return CompletableFuture.completedFuture(AbandonResult.NOT_OWNER);
+        }
+        long endsAt = Math.max(now, old.createdAt() + 1);
+        Claim ended = new Claim(old.claimId(), old.owner(), old.area(), old.createdAt(), endsAt);
+        return database.inTransaction(connection -> claims.extendExpiry(connection, claimId, endsAt, now))
+                .thenApply(changed -> {
+                    if (!changed) {
+                        return AbandonResult.NOT_ACTIVE;
+                    }
+                    index.byId(claimId).map(current -> new ActiveClaim(ended, current.members())).ifPresent(index::put);
+                    return AbandonResult.ABANDONED;
+                });
+    }
+
     public CompletableFuture<Optional<Claim>> adminSetExpiry(UUID claimId, long newExpiresAt) {
         Objects.requireNonNull(claimId, "claimId");
         long now = clock.millis();

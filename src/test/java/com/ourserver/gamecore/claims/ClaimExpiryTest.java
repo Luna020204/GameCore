@@ -164,6 +164,34 @@ class ClaimExpiryTest {
         assertTrue(await(admin.adminSetExpiry(UUID.randomUUID(), NOW.plusSeconds(60).toEpochMilli())).isEmpty());
     }
 
+    @Test
+    void theOwnerCanAbandonAClaimWhichThenEndsAtOnceWithTheUsualLockout() throws Exception {
+        Instant later = NOW.plusSeconds(3600);
+        ClaimService owner = service(later);
+        await(owner.loadIndex());
+        UUID claimId = await(owner.claimAt(WORLD, 5, 5)).orElseThrow().claimId();
+
+        assertEquals(ClaimService.AbandonResult.NOT_OWNER, await(owner.abandon(BOB, claimId)));
+        assertTrue(owner.index().at(WORLD, 5, 5, later.toEpochMilli()).isPresent(), "someone else cannot abandon it");
+
+        assertEquals(ClaimService.AbandonResult.ABANDONED, await(owner.abandon(ALICE, claimId)));
+        assertTrue(owner.index().at(WORLD, 5, 5, later.toEpochMilli()).isEmpty(), "protection ends at once");
+        assertTrue(await(service(later).claimAt(WORLD, 5, 5)).isEmpty(), "and is stored");
+        assertEquals(ClaimService.AbandonResult.NOT_ACTIVE, await(owner.abandon(ALICE, claimId)));
+        assertRejected(ClaimService.Rejection.LOCKED_OUT, service(later.plusSeconds(60)).create(ALICE, GROUND, Duration.ofDays(3)));
+        assertInstanceOf(ClaimService.CreateResult.Created.class,
+                await(service(later.plus(ClaimService.LOCKOUT)).create(BOB, GROUND, Duration.ofDays(3))));
+    }
+
+    @Test
+    void theAbandonPromptSaysWhatItCostsAndHasTwoButtons() {
+        String text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(ClaimCommand.abandonPrompt(GROUND));
+        assertTrue(text.startsWith("Abandon this claim? 10 × 10 = 100 blocks"), text);
+        assertTrue(text.contains("Nothing is refunded"), text);
+        assertTrue(text.contains("[Abandon it] [Keep it]"), text);
+    }
+
     private ClaimService service(Instant now) {
         return new ClaimService(database, Clock.fixed(now, ZoneOffset.UTC));
     }
