@@ -50,6 +50,8 @@ import java.util.logging.Level;
  *       rectangle. The selection is kept until you log out.</li>
  *   <li>{@code /claim info}: the claim you are standing in.</li>
  *   <li>{@code /claim list}: your claims, numbered, each with a teleport button.</li>
+ *   <li>{@code /claim abandon}: the owner gives up the claim they stand in, after a confirm button.
+ *       Nothing is refunded and the ground is locked for 30 minutes, as when a claim expires.</li>
  *   <li>{@code /claim tp [n]}: go to your claim {@code n}; with one claim the number can be left out.</li>
  *   <li>{@code /claim trust <player> <manager|member>}, {@code /claim untrust <player>}: the owner
  *       gives or takes a role in the claim they stand in (GC-103).</li>
@@ -141,6 +143,9 @@ public final class ClaimCommand implements Listener {
                 .then(Commands.literal("info").executes(context -> withPlayer(context, this::info)))
                 .then(Commands.literal("show").executes(context -> withPlayer(context, this::show)))
                 .then(Commands.literal("list").executes(context -> withPlayer(context, this::list)))
+                .then(Commands.literal("abandon")
+                        .executes(context -> withPlayer(context, player -> abandon(player, false)))
+                        .then(Commands.literal("confirm").executes(context -> withPlayer(context, player -> abandon(player, true)))))
                 .then(Commands.literal("tp")
                         .executes(context -> withPlayer(context, player -> teleport(player, 0)))
                         .then(Commands.argument("number", IntegerArgumentType.integer(1, ClaimService.MAX_ACTIVE_CLAIMS))
@@ -651,6 +656,43 @@ public final class ClaimCommand implements Listener {
             case ClaimService.CreateResult.Rejected rejected ->
                     player.sendMessage(rejected(id, explain(rejected.reason()) + " Your Claim Paper was given back."));
         }
+    }
+
+    // /claim abandon: the claim the owner stands in, given up after they confirm.
+    private void abandon(Player player, boolean confirm) {
+        Location here = player.getLocation();
+        UUID id = player.getUniqueId();
+        ActiveClaim active = claims.index().at(here.getWorld().getUID(), here.getBlockX(), here.getBlockZ(),
+                System.currentTimeMillis()).orElse(null);
+        if (active == null || !active.claim().owner().equals(id)) {
+            player.sendMessage(MINI_MESSAGE.deserialize("<yellow>Stand in a claim you own to abandon it."
+                    + " <white>/claim list</white> and <white>/claim tp</white> take you to yours."));
+            return;
+        }
+        ClaimArea area = active.claim().area();
+        if (!confirm) {
+            outline.show(player, area, ClaimOutline.Kind.OWN_CLAIM);
+            player.sendMessage(abandonPrompt(area));
+            return;
+        }
+        reply(claims.abandon(id, active.claim().claimId()), id, result -> switch (result) {
+            case ABANDONED -> MINI_MESSAGE.deserialize("<green>Claim abandoned. This land is no longer protected."
+                    + " <gray>Nobody can claim it for " + ClaimService.LOCKOUT.toMinutes() + " minutes.");
+            case NOT_ACTIVE -> MINI_MESSAGE.deserialize("<yellow>This claim is no longer active.");
+            case NOT_OWNER -> MINI_MESSAGE.deserialize("<red>Only the claim's owner can abandon it.");
+        });
+    }
+
+    /** "Abandon this claim?" with what it costs and the confirm and keep buttons. */
+    static Component abandonPrompt(ClaimArea area) {
+        return MINI_MESSAGE.deserialize("<gold>Abandon this claim?</gold> <white>" + area.width() + " × " + area.length()
+                        + " = " + area.area() + " blocks</white>"
+                        + "<newline><gray>Protection ends at once and anyone may take what is here. Nothing is refunded,"
+                        + " and nobody, you included, can claim this ground for " + ClaimService.LOCKOUT.toMinutes() + " minutes.")
+                .appendNewline()
+                .append(button("[Abandon it]", NamedTextColor.RED, "/claim abandon confirm", "Give this claim up now"))
+                .append(Component.space())
+                .append(button("[Keep it]", NamedTextColor.GREEN, "/claim info", "Do nothing"));
     }
 
     private void renew(Player player, int days, boolean confirm) {
