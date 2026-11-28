@@ -32,6 +32,7 @@ public final class SellableItems {
 
     private final CompressionRegistry compression;
     private final BlockPrices blocks;
+    private final java.util.function.Function<CustomItemIdentification, Optional<MarketResource>> extra;
     private final Map<Material, MarketResource> rawMaterials = new EnumMap<>(Material.class);
 
     public SellableItems(CompressionRegistry compression) {
@@ -40,8 +41,15 @@ public final class SellableItems {
 
     /** {@code blocks} adds every placeable block the server buys, each at its own price. */
     public SellableItems(CompressionRegistry compression, BlockPrices blocks) {
+        this(compression, blocks, identification -> Optional.empty());
+    }
+
+    /** {@code extra} names the market resource of other custom items the server buys (quarry gems). */
+    public SellableItems(CompressionRegistry compression, BlockPrices blocks,
+                         java.util.function.Function<CustomItemIdentification, Optional<MarketResource>> extra) {
         this.compression = Objects.requireNonNull(compression, "compression");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.extra = Objects.requireNonNull(extra, "extra");
         for (MarketResource resource : MarketResource.values()) {
             rawMaterials.put(compressionResource(resource).rawMaterial(), resource);
         }
@@ -64,6 +72,10 @@ public final class SellableItems {
         }
         if (!(identification instanceof CustomItemIdentification.Valid)) {
             return Optional.empty();
+        }
+        Optional<MarketResource> other = extra.apply(identification);
+        if (other.isPresent()) {
+            return Optional.of(new Sellable(other.get(), amount));
         }
         Optional<CompressionVariant> variant = compression.variantOf(identification);
         if (variant.isEmpty() || variant.get().tier() != CompressionTier.TIER_1) {
