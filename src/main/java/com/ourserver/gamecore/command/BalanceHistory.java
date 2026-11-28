@@ -30,17 +30,18 @@ final class BalanceHistory {
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
 
     // Reason codes written on main today. Anything else (an older or newer code) is shown as its code.
-    private static final Map<String, String> LABELS = Map.of(
-            "market.sell", "Sold to the server",
-            "terminal.sell", "Auto-Sell Terminal payout",
-            "claim.purchase", "Claim purchase",
-            "claim.renewal", "Claim renewal",
-            "claim.paper", "Claim Paper",
-            "trade.purchase", "Player market",
-            "trade.fee", "Player market fee",
-            "admin.grant", "Added by an admin",
-            "admin.take", "Removed by an admin",
-            "admin.reset", "Reset by an admin");
+    private static final Map<String, String> LABELS = Map.ofEntries(
+            Map.entry("market.sell", "Sold to the server"),
+            Map.entry("terminal.sell", "Auto-Sell Terminal payout"),
+            Map.entry("claim.purchase", "Claim purchase"),
+            Map.entry("claim.renewal", "Claim renewal"),
+            Map.entry("claim.paper", "Claim Paper"),
+            Map.entry("trade.purchase", "Player market"),
+            Map.entry("trade.fee", "Player market fee"),
+            Map.entry("shop.buy", "Server shop"),
+            Map.entry("admin.grant", "Added by an admin"),
+            Map.entry("admin.take", "Removed by an admin"),
+            Map.entry("admin.reset", "Reset by an admin"));
 
     private BalanceHistory() {
     }
