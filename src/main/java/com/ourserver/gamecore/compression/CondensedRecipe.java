@@ -21,6 +21,14 @@ final class CondensedRecipe {
             new CompressionVariant(CompressionResource.BONE_MEAL, CompressionTier.TIER_1),
             CompressionItems.CONDENSED_BONE_MEAL);
 
+    /** One recipe per enabled condensed item, in enabled order. */
+    static List<CondensedRecipe> all() {
+        List<CondensedRecipe> recipes = new java.util.ArrayList<>();
+        CompressionItems.definitions().forEach((variant, definition) -> recipes.add(
+                variant.equals(CONDENSED_BONE_MEAL.variant()) ? CONDENSED_BONE_MEAL : new CondensedRecipe(variant, definition)));
+        return List.copyOf(recipes);
+    }
+
     private final CompressionVariant variant;
     private final CustomItemDefinition result;
     private final int perSlot;

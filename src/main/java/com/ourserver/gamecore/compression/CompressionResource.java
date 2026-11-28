@@ -20,7 +20,9 @@ public enum CompressionResource {
     KELP(Material.KELP, CompressionTier.TIER_1),
     BAMBOO(Material.BAMBOO, CompressionTier.TIER_1),
     CACTUS(Material.CACTUS, CompressionTier.TIER_1),
-    COBBLESTONE(Material.COBBLESTONE, CompressionTier.TIER_1);
+    COBBLESTONE(Material.COBBLESTONE, CompressionTier.TIER_1),
+    // Condensed for gear only (condensed armor and tools); the server does not buy diamonds.
+    DIAMOND(Material.DIAMOND, CompressionTier.TIER_1);
 
     private final Material rawMaterial;
     private final CompressionTier maxTier;

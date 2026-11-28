@@ -87,8 +87,9 @@ class CompressionItemsTest {
         CompressionItems.registerItems(builder);
 
         CustomItemRegistry registry = builder.build();
-        assertEquals(List.of(CompressionItems.CONDENSED_BONE_MEAL), registry.getAll());
-        assertTrue(registry.find("condensed_iron").isEmpty());
+        assertEquals(List.of(CompressionItems.CONDENSED_BONE_MEAL, CompressionItems.CONDENSED_IRON,
+                CompressionItems.CONDENSED_GOLD, CompressionItems.CONDENSED_DIAMOND), registry.getAll());
+        assertTrue(registry.find("condensed_emerald").isEmpty());
     }
 
     @Test
@@ -97,7 +98,7 @@ class CompressionItemsTest {
         CompressionItems.registerItems(builder);
         TestCustomItems.registerAll(builder);
 
-        assertEquals(2, builder.build().getAll().size());
+        assertEquals(5, builder.build().getAll().size());
     }
 
     @Test

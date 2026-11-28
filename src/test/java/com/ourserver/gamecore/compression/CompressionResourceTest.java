@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CompressionResourceTest {
 
     @Test
-    void thereAreElevenResources() {
-        assertEquals(11, CompressionResource.values().length);
+    void thereAreTwelveResources() {
+        assertEquals(12, CompressionResource.values().length);
     }
 
     @Test
@@ -33,7 +33,8 @@ class CompressionResourceTest {
         assertEquals(EnumSet.of(CompressionResource.SLIME_BALL, CompressionResource.REDSTONE,
                 CompressionResource.COPPER), byMaxTier.get(CompressionTier.TIER_2));
         assertEquals(EnumSet.of(CompressionResource.BONE_MEAL, CompressionResource.KELP, CompressionResource.BAMBOO,
-                CompressionResource.CACTUS, CompressionResource.COBBLESTONE), byMaxTier.get(CompressionTier.TIER_1));
+                CompressionResource.CACTUS, CompressionResource.COBBLESTONE, CompressionResource.DIAMOND),
+                byMaxTier.get(CompressionTier.TIER_1));
     }
 
     @Test
