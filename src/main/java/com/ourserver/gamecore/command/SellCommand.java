@@ -66,6 +66,10 @@ public final class SellCommand implements Listener {
             MINI_MESSAGE.deserialize("<red>You don't have permission to use this command.");
     private static final Component BUSY = MINI_MESSAGE.deserialize("<yellow>Your last sale is still being processed.");
     private static final Component NOTHING = MINI_MESSAGE.deserialize("<yellow>You have nothing the server buys.");
+    static final Component BLOCKS_HINT = MINI_MESSAGE.deserialize(
+            "<yellow>/sell inventory sells only iron, gold and bone meal, so your building blocks stay safe.</yellow>"
+                    + " <green><click:run_command:'/sell blocks'><hover:show_text:'Sell every block you carry'>[Sell my blocks]"
+                    + "</hover></click></green> <gray>or hold one and use /sell hand.");
     private static final Component FAILED = MINI_MESSAGE.deserialize(
             "<red>The sale could not be completed. Your items were kept safe; please tell an admin.");
     private static final Component PREVIEW_FAILED =
@@ -126,6 +130,11 @@ public final class SellCommand implements Listener {
         UUID id = player.getUniqueId();
         List<Slot> slots = sellableSlots(player.getInventory(), mode);
         if (slots.isEmpty()) {
+            if (mode == Mode.INVENTORY && !sellableSlots(player.getInventory(), Mode.BLOCKS).isEmpty()) {
+                // Blocks are left alone on purpose; say how to sell them instead of "nothing".
+                player.sendMessage(BLOCKS_HINT);
+                return 0;
+            }
             player.sendMessage(mode == Mode.BLOCKS
                     ? MINI_MESSAGE.deserialize("<yellow>You carry no blocks the server buys.") : NOTHING);
             return 0;
